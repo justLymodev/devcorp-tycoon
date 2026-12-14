@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -37,10 +40,22 @@ jobs:
           mkdir -p artifacts
           cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/DevCorp-Tycoon-Android.apk
 
+      - name: Upload APK to Private Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "DevCorp Tycoon (Private Builds)" --notes "Automated private builds" || true
+          for i in 1 2 3 4 5; do
+            gh release upload latest-build artifacts/DevCorp-Tycoon-Android.apk --clobber && break
+            sleep 3
+          done
+
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: devcorp-tycoon-android-apk
           path: artifacts/DevCorp-Tycoon-Android.apk
+          retention-days: 1
 
   build-linux:
     runs-on: ubuntu-latest
@@ -56,9 +71,21 @@ jobs:
           npm install
           npm run build:linux
 
+      - name: Upload Linux builds to Private Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "DevCorp Tycoon (Private Builds)" --notes "Automated private builds" || true
+          for i in 1 2 3 4 5; do
+            gh release upload latest-build dist/*.AppImage dist/*.tar.gz --clobber && break
+            sleep 3
+          done
+
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: devcorp-tycoon-linux
           path: |
             dist/*.AppImage
             dist/*.tar.gz
+          retention-days: 1
