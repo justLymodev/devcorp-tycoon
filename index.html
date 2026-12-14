@@ -29,19 +29,26 @@
       <div class="menu-brand">
         <img src="assets/app-icon.png" alt="DevCorp Tycoon" class="menu-app-icon" />
         <h1>DevCorp Tycoon</h1>
-        <p class="muted">От гаража и первых приложений до гигафабрик и мирового господства</p>
+        <p class="muted" data-i18n="menuTagline">От гаража и первых приложений до гигафабрик и мирового господства</p>
       </div>
 
       <div class="menu-actions">
-        <button class="btn btn-success menu-btn hidden" id="menu-continue-btn">▶ Продолжить игру</button>
-        <button class="btn btn-primary menu-btn" id="menu-new-btn">🏢 Новая компания</button>
-        <button class="btn btn-secondary menu-btn" id="menu-settings-btn">⚙️ Настройки и оптимизация</button>
-        <button class="btn btn-secondary menu-btn" id="menu-about-btn">💎 Об игре</button>
+        <button class="btn btn-success menu-btn hidden" id="menu-continue-btn" data-i18n="btnContinue">▶ Продолжить игру</button>
+        <button class="btn btn-primary menu-btn" id="menu-new-btn" data-i18n="btnNewCompany">🏢 Новая компания</button>
+        <button class="btn btn-secondary menu-btn" id="menu-settings-btn" data-i18n="btnSettings">⚙️ Настройки и оптимизация</button>
+        <button class="btn btn-secondary menu-btn" id="menu-about-btn" data-i18n="btnAbout">💎 Об игре</button>
+      </div>
+
+      <div class="lang-pills" id="menu-lang-pills">
+        <button type="button" class="lang-pill" data-lang="ru">RU</button>
+        <button type="button" class="lang-pill" data-lang="en">EN</button>
+        <button type="button" class="lang-pill" data-lang="uk">UA</button>
+        <button type="button" class="lang-pill" data-lang="de">DE</button>
       </div>
 
       <div class="menu-footer">
         <img src="assets/lymo-logo.png" alt="Lymo" class="menu-mini-lymo" />
-        <span>Создано Lymo</span>
+        <span data-i18n="createdBy">Создано Lymo</span>
       </div>
     </div>
   </div>
@@ -58,20 +65,20 @@
       </div>
 
       <div class="stat-pills">
-        <div class="stat-pill money" title="Баланс компании">
-          <span class="pill-label">Капитал</span>
+        <div class="stat-pill money">
+          <span class="pill-label" data-i18n="hudCapital">Капитал</span>
           <span class="pill-val" id="hud-money">$60,000</span>
         </div>
-        <div class="stat-pill rp" title="Очки исследований (RP)">
-          <span class="pill-label">Наука</span>
+        <div class="stat-pill rp">
+          <span class="pill-label" data-i18n="hudScience">Наука</span>
           <span class="pill-val" id="hud-rp">15 RP</span>
         </div>
-        <div class="stat-pill fans" title="Фанаты бренда">
-          <span class="pill-label">Фанаты</span>
+        <div class="stat-pill fans">
+          <span class="pill-label" data-i18n="hudFans">Фанаты</span>
           <span class="pill-val" id="hud-fans">250</span>
         </div>
-        <div class="stat-pill rep" title="Репутация">
-          <span class="pill-label">Рейтинг</span>
+        <div class="stat-pill rep">
+          <span class="pill-label" data-i18n="hudRep">Рейтинг</span>
           <span class="pill-val" id="hud-rep">12%</span>
         </div>
       </div>
@@ -106,36 +113,36 @@
     <nav class="sidebar" id="sidebar">
       <button class="nav-btn active" data-tab="office">
         <span class="nav-icon">🏢</span>
-        <span>Офис</span>
+        <span data-i18n="navOffice">Офис</span>
       </button>
       <button class="nav-btn" data-tab="research">
         <span class="nav-icon">🔬</span>
-        <span>Исследования</span>
+        <span data-i18n="navResearch">Исследования</span>
         <span class="nav-badge hidden" id="badge-research">!</span>
       </button>
       <button class="nav-btn" data-tab="products">
         <span class="nav-icon">📦</span>
-        <span>Продукты</span>
+        <span data-i18n="navProducts">Продукты</span>
         <span class="nav-badge hidden" id="badge-products">0</span>
       </button>
       <button class="nav-btn" data-tab="staff">
         <span class="nav-icon">👥</span>
-        <span>Персонал</span>
+        <span data-i18n="navStaff">Персонал</span>
         <span class="nav-badge" id="badge-staff">0/4</span>
       </button>
       <button class="nav-btn" data-tab="factory">
         <span class="nav-icon">🏭</span>
-        <span>Производство</span>
+        <span data-i18n="navFactory">Производство</span>
       </button>
       <button class="nav-btn" data-tab="finance">
         <span class="nav-icon">📊</span>
-        <span>Финансы и Рынок</span>
+        <span data-i18n="navFinance">Финансы и Рынок</span>
       </button>
 
       <div class="sidebar-spacer"></div>
 
       <button class="cta-create-btn" id="btn-open-creator">
-        <span>✨ Создать <span class="hide-mobile">продукт</span></span>
+        <span>✨ <span class="show-mobile" data-i18n="ctaCreateShort">Создать</span><span class="hide-mobile" data-i18n="ctaCreateFull">Создать продукт</span></span>
       </button>
     </nav>
 
@@ -147,13 +154,13 @@
             <canvas id="office-canvas"></canvas>
             <div class="office-overlay-top">
               <div class="office-chip" id="office-capacity-chip">Места: 0 / 4</div>
-              <button class="btn btn-sm btn-secondary" id="btn-office-shop">🛋️ Мебель и апгрейды</button>
+              <button class="btn btn-sm btn-secondary" id="btn-office-shop" data-i18n="officeShopBtn">🛋️ Мебель и апгрейды</button>
               <button class="btn btn-sm btn-accent" id="btn-upgrade-office">⬆️ Расширить офис</button>
             </div>
           </div>
           <aside class="office-feed">
             <div class="feed-header">
-              <span>📰 Лента событий</span>
+              <span data-i18n="feedTitle">📰 Лента событий</span>
             </div>
             <div class="active-events-box" id="active-events-box"></div>
             <div class="feed-list" id="feed-list"></div>
@@ -165,13 +172,13 @@
       <section class="tab-view" id="tab-research">
         <div class="panel-header">
           <div>
-            <h2>🔬 Дерево исследований и технологий</h2>
-            <p class="muted">Открывайте новые классы устройств, операционные системы, собственные чипы и заводы.</p>
+            <h2 data-i18n="techTitle">🔬 Дерево исследований и технологий</h2>
+            <p class="muted" data-i18n="techSub">Открывайте новые классы устройств, операционные системы, собственные чипы и заводы.</p>
           </div>
           <div class="tech-legend">
-            <span class="legend-item"><i class="dot done"></i> Изучено</span>
-            <span class="legend-item"><i class="dot avail"></i> Доступно</span>
-            <span class="legend-item"><i class="dot locked"></i> Закрыто</span>
+            <span class="legend-item"><i class="dot done"></i> <span data-i18n="legDone">Изучено</span></span>
+            <span class="legend-item"><i class="dot avail"></i> <span data-i18n="legAvail">Доступно</span></span>
+            <span class="legend-item"><i class="dot locked"></i> <span data-i18n="legLocked">Закрыто</span></span>
           </div>
         </div>
         <div class="tech-tree-scroll">
@@ -183,10 +190,10 @@
       <section class="tab-view" id="tab-products">
         <div class="panel-header">
           <div>
-            <h2>📦 Продукты и продажи</h2>
-            <p class="muted">Управляйте активными девайсами, софтом, складом и партиями выпуска.</p>
+            <h2 data-i18n="prodTitle">📦 Продукты и продажи</h2>
+            <p class="muted" data-i18n="prodSub">Управляйте активными девайсами, софтом, складом и партиями выпуска.</p>
           </div>
-          <button class="btn btn-primary" id="btn-products-new">+ Разработать новый продукт</button>
+          <button class="btn btn-primary" id="btn-products-new" data-i18n="prodNewBtn">+ Разработать новый продукт</button>
         </div>
         <div id="products-list" class="products-grid"></div>
       </section>
@@ -195,21 +202,21 @@
       <section class="tab-view" id="tab-staff">
         <div class="panel-header">
           <div>
-            <h2>👥 Отдел кадров и сотрудники</h2>
-            <p class="muted">Нанимайте специалистов, прокачивайте их навыки или увольняйте неэффективных.</p>
+            <h2 data-i18n="hrTitle">👥 Отдел кадров и сотрудники</h2>
+            <p class="muted" data-i18n="hrSub">Нанимайте специалистов, прокачивайте их навыки или увольняйте неэффективных.</p>
           </div>
           <div class="header-actions">
             <span class="office-chip" id="hr-capacity-chip">Штат: 0 / 4</span>
-            <button class="btn btn-secondary" id="btn-refresh-candidates">🔄 Обновить резюме ($500)</button>
+            <button class="btn btn-secondary" id="btn-refresh-candidates" data-i18n="hrRefreshBtn">🔄 Обновить резюме ($600)</button>
           </div>
         </div>
         <div class="hr-split">
           <div class="hr-col">
-            <h3>Ваша команда</h3>
+            <h3 data-i18n="hrTeamTitle">Ваша команда</h3>
             <div id="staff-list" class="cards-grid"></div>
           </div>
           <div class="hr-col">
-            <h3>Биржа кандидатов</h3>
+            <h3 data-i18n="hrCandTitle">Биржа кандидатов</h3>
             <div id="candidates-list" class="cards-grid"></div>
           </div>
         </div>
@@ -219,8 +226,8 @@
       <section class="tab-view" id="tab-factory">
         <div class="panel-header">
           <div>
-            <h2>🏭 Производство и заводы</h2>
-            <p class="muted">Заработайте на собственный завод, чтобы избавиться от наценок подрядчиков +42% и масштабировать выпуск!</p>
+            <h2 data-i18n="facTitle">🏭 Производство и заводы</h2>
+            <p class="muted" data-i18n="facSub">Заработайте на собственный завод, чтобы избавиться от наценок подрядчиков +45% и масштабировать выпуск!</p>
           </div>
         </div>
         <div id="factory-content" class="factory-wrap"></div>
@@ -230,8 +237,8 @@
       <section class="tab-view" id="tab-finance">
         <div class="panel-header">
           <div>
-            <h2>📊 Финансы и рейтинг корпораций</h2>
-            <p class="muted">Следите за доходами, расходами и обгоняйте мировых техногигантов.</p>
+            <h2 data-i18n="finTitle">📊 Финансы и рейтинг корпораций</h2>
+            <p class="muted" data-i18n="finSub">Следите за доходами, расходами и обгоняйте мировых техногигантов.</p>
           </div>
         </div>
         <div id="finance-content" class="finance-grid"></div>
@@ -247,6 +254,7 @@
   <!-- Всплывающие уведомления -->
   <div class="toast-container" id="toast-container"></div>
 
+  <script defer src="js/i18n.js"></script>
   <script defer src="js/data.js"></script>
   <script defer src="js/audio.js"></script>
   <script defer src="js/simulation.js"></script>

@@ -3,6 +3,14 @@ window.DevCorpSim = (function () {
   const DATA = window.DEVCORP_DATA;
   const SAVE_KEY = 'devcorp_tycoon_save_v2';
 
+  function tr(key, params) {
+    return window.DevCorpI18n ? window.DevCorpI18n.t(key, params) : key;
+  }
+
+  function td(group, id, field, fallback) {
+    return window.DevCorpI18n ? window.DevCorpI18n.td(group, id, field, fallback) : fallback;
+  }
+
   let state = null;
   let listeners = {};
 
@@ -172,7 +180,7 @@ window.DevCorpSim = (function () {
     };
 
     refreshCandidates(true);
-    addLog(`Компания «${state.company.name}» основана в 2014 г.! Конкуренты не дремлют — пора запускать первый продукт.`, 'info');
+    addLog(tr('logFounded', { name: state.company.name }), 'info');
     saveGame();
     emit('newGame', state);
     emit('stateChanged');
@@ -219,21 +227,22 @@ window.DevCorpSim = (function () {
   }
 
   function canResearch(techId) {
-    if (!state || state.activeResearch) return { ok: false, reason: 'Уже идёт исследование' };
+    if (!state || state.activeResearch) return { ok: false, reason: tr('simResearchBusy') };
     const tech = DATA.TECH_TREE.find(t => t.id === techId);
-    if (!tech) return { ok: false, reason: 'Технология не найдена' };
-    if (hasTech(techId)) return { ok: false, reason: 'Уже изучено' };
+    if (!tech) return { ok: false, reason: tr('simTechNotFound') };
+    if (hasTech(techId)) return { ok: false, reason: tr('simTechDone') };
     if (tech.minYear && state.date.year < tech.minYear) {
-      return { ok: false, reason: `Технология эпохи ${tech.minYear}+ (сейчас ${state.date.year} г.)` };
+      return { ok: false, reason: tr('simTechEra', { y: tech.minYear, cur: state.date.year }) };
     }
     for (const req of tech.requires) {
       if (!hasTech(req)) {
         const reqObj = DATA.TECH_TREE.find(t => t.id === req);
-        return { ok: false, reason: `Требуется: ${reqObj ? reqObj.name : req}` };
+        const reqName = reqObj ? td('TECH_TREE', reqObj.id, 'name', reqObj.name) : req;
+        return { ok: false, reason: tr('simTechReq', { name: reqName }) };
       }
     }
-    if (state.rp < tech.rpCost) return { ok: false, reason: `Не хватает RP (нужно ${tech.rpCost})` };
-    if (state.money < tech.moneyCost) return { ok: false, reason: `Не хватает средств ($${tech.moneyCost.toLocaleString()})` };
+    if (state.rp < tech.rpCost) return { ok: false, reason: tr('simNeedRP', { n: tech.rpCost }) };
+    if (state.money < tech.moneyCost) return { ok: false, reason: tr('simNeedMoney', { amt: '$' + tech.moneyCost.toLocaleString('en-US') }) };
     return { ok: true };
   }
 
@@ -252,7 +261,7 @@ window.DevCorpSim = (function () {
       progressDays: 0,
       totalDays: tech.days
     };
-    addLog(`Запущено исследование: ${tech.icon} ${tech.name}`, 'info');
+    addLog(tr('logResStart', { icon: tech.icon, name: td('TECH_TREE', tech.id, 'name', tech.name) }), 'info');
     emit('stateChanged');
     return { ok: true };
   }
@@ -292,13 +301,13 @@ window.DevCorpSim = (function () {
       const reqOff = DATA.OFFICE_LEVELS[item.minOfficeLevel];
       return { ok: false, reason: `Требуется офис: ${reqOff.name}` };
     }
-    if (state.money < item.cost) return { ok: false, reason: `Нужно $${item.cost.toLocaleString()}` };
+    if (state.money < item.cost) return { ok: false, reason: tr('simNeedMoney', { amt: '$' + item.cost.toLocaleString('en-US') }) };
 
     state.money -= item.cost;
     state.monthStats.expenses += item.cost;
     state.officeItems.push(itemId);
     state.reputation = clamp(state.reputation + 2, 1, 100);
-    addLog(`Куплено в офис: ${item.icon} ${item.name}!`, 'positive');
+    addLog(tr('logOfficeShop', { icon: item.icon, name: td('OFFICE_SHOP', item.id, 'name', item.name) }), 'positive');
     emit('stateChanged');
     return { ok: true };
   }
@@ -333,16 +342,16 @@ window.DevCorpSim = (function () {
 
   // Персонал
   function hireCandidate(candidateId) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
     const office = DATA.OFFICE_LEVELS[state.officeLevel];
     if (state.staff.length >= office.maxStaff) {
-      return { ok: false, reason: `Офис заполнен (${office.maxStaff}/${office.maxStaff}). Улучшите офис!` };
+      return { ok: false, reason: tr('simOfficeFull', { cur: office.maxStaff, max: office.maxStaff }) };
     }
     const idx = state.candidates.findIndex(c => c.id === candidateId);
-    if (idx === -1) return { ok: false, reason: 'Кандидат уже недоступен' };
+    if (idx === -1) return { ok: false, reason: tr('simAlreadyHired') };
     const cand = state.candidates[idx];
     if (state.money < cand.hireCost) {
-      return { ok: false, reason: `Нужно $${cand.hireCost.toLocaleString()} на оформление` };
+      return { ok: false, reason: tr('simNeedMoney', { amt: '$' + cand.hireCost.toLocaleString('en-US') }) };
     }
     state.money -= cand.hireCost;
     state.monthStats.expenses += cand.hireCost;
@@ -511,22 +520,22 @@ window.DevCorpSim = (function () {
   }
 
   function acceptB2B(offerId) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
-    if (state.factoryLevel === 0) return { ok: false, reason: 'Нужен собственный завод!' };
-    if (state.activeB2B) return { ok: false, reason: 'Сначала выполните текущий B2B-контракт!' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
+    if (state.factoryLevel === 0) return { ok: false, reason: tr('simB2bNeedFactory') };
+    if (state.activeB2B) return { ok: false, reason: tr('simB2bActive') };
     const idx = state.b2bOffers.findIndex(o => o.id === offerId);
-    if (idx === -1) return { ok: false, reason: 'Контракт истёк' };
+    if (idx === -1) return { ok: false, reason: tr('simB2bExpired') };
     const offer = state.b2bOffers[idx];
     const materialCost = Math.round(offer.qty * (DATA.PRODUCT_TYPES[offer.typeId].baseCost || 30) * getUnitCostMultiplier() * 0.7);
     if (state.money < materialCost) {
-      return { ok: false, reason: `Нужно $${materialCost.toLocaleString()} на закупку сырья` };
+      return { ok: false, reason: tr('simNeedMoney', { amt: '$' + materialCost.toLocaleString('en-US') }) };
     }
     state.money -= materialCost;
     state.monthStats.manufacturingCost += materialCost;
     state.monthStats.expenses += materialCost;
     state.b2bOffers.splice(idx, 1);
     state.activeB2B = { ...offer };
-    addLog(`Принят B2B-контракт: ${offer.title} (${offer.qty} шт. за $${offer.payout.toLocaleString()})`, 'info');
+    addLog(tr('logB2bStart', { title: offer.title, qty: offer.qty, pay: '$' + offer.payout.toLocaleString('en-US') }), 'info');
     emit('stateChanged');
     return { ok: true };
   }
@@ -548,27 +557,27 @@ window.DevCorpSim = (function () {
   }
 
   function launchIPO(pct = 25) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
-    if (state.ipo.isPublic) return { ok: false, reason: 'Компания уже вышла на IPO!' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
+    if (state.ipo.isPublic) return { ok: false, reason: tr('simAlreadyPublic') };
     const val = getCompanyValuation();
-    if (val < 180000) return { ok: false, reason: 'Для IPO нужна оценка компании от $180,000!' };
+    if (val < 180000) return { ok: false, reason: tr('simIpoMinVal') };
     const raised = Math.round(val * (pct / 100));
     state.money += raised;
     state.ipo.isPublic = true;
     state.ipo.sharesSoldPct = pct;
     state.ipo.sharePrice = Math.max(10, Math.round((val / 10000) * 100) / 100);
     state.reputation = clamp(state.reputation + 8, 1, 100);
-    addLog(`IPO на бирже прошло успешно! Продано ${pct}% акций, привлечено +$${raised.toLocaleString()}!`, 'positive');
+    addLog(tr('logIpo', { pct, amt: '$' + raised.toLocaleString('en-US') }), 'positive');
     emit('stateChanged');
     return { ok: true, raised };
   }
 
   function buyCompetitorShares(compId) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
     const comp = state.competitors.find(c => c.id === compId);
-    if (!comp || comp.acquired) return { ok: false, reason: 'Компания уже поглощена' };
+    if (!comp || comp.acquired) return { ok: false, reason: tr('simAlreadyAcquired') };
     const cost = Math.round(comp.valuation * 0.25);
-    if (state.money < cost) return { ok: false, reason: `Нужно $${cost.toLocaleString()} за пакет 25%` };
+    if (state.money < cost) return { ok: false, reason: tr('simNeedMoney', { amt: '$' + cost.toLocaleString('en-US') }) };
 
     state.money -= cost;
     state.monthStats.expenses += cost;
@@ -580,9 +589,9 @@ window.DevCorpSim = (function () {
       state.fans += gainedFans;
       state.rp += 45;
       state.reputation = clamp(state.reputation + 12, 1, 100);
-      addLog(`ПОГЛОЩЕНИЕ! Вы выкупили 100% ${comp.icon} ${comp.name}! (+${gainedFans} фанатов, +45 RP)`, 'positive');
+      addLog(tr('logBuyout', { icon: comp.icon, name: comp.name, fans: gainedFans }), 'positive');
     } else {
-      addLog(`Куплено 25% акций ${comp.icon} ${comp.name} (ваша доля: ${comp.ownedPct}%)`, 'info');
+      addLog(tr('logShareBuy', { icon: comp.icon, name: comp.name, pct: comp.ownedPct }), 'info');
     }
     emit('stateChanged');
     return { ok: true, acquired: comp.acquired };
@@ -613,13 +622,13 @@ window.DevCorpSim = (function () {
   }
 
   function checkProductOriginality(config) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
     const cleanName = (config.name || '').trim().toLowerCase();
-    if (!cleanName) return { ok: false, reason: 'Введите название продукта!' };
+    if (!cleanName) return { ok: false, reason: tr('simEnterName') };
 
     // 1. Запрет на точно такое же название
     if (state.products.some(p => p.name.trim().toLowerCase() === cleanName)) {
-      return { ok: false, reason: 'Продукт с таким названием уже существует! Придумайте новое имя или поколение.' };
+      return { ok: false, reason: tr('simDupName') };
     }
 
     // 2. Защита от спама одинакового продукта без улучшений
@@ -635,14 +644,14 @@ window.DevCorpSim = (function () {
       if (!config.isSequel && latest.activeOnMarket && sameComps && sameTier) {
         return {
           ok: false,
-          reason: `Защита от дубликатов: ваш «${latest.name}» ещё продаётся с точно такими же характеристиками! Улучшите запчасти, смените класс (Lite/Pro/Ultra) или нажмите «Новое поколение» на карточке.`
+          reason: tr('simDupGuard', { name: latest.name })
         };
       }
 
       if (ageDays < 35 && sameComps && sameTier) {
         return {
           ok: false,
-          reason: `Рынок ещё не остыл после «${latest.name}»! Подождите ~${Math.ceil((35 - ageDays) / 7)} нед. или обновите комплектующие/класс.`
+          reason: tr('simCooldown', { name: latest.name, w: Math.ceil((35 - ageDays) / 7) })
         };
       }
     }
@@ -651,10 +660,10 @@ window.DevCorpSim = (function () {
   }
 
   function startProject(config) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
-    if (state.activeProject) return { ok: false, reason: 'Уже разрабатывается другой продукт!' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
+    if (state.activeProject) return { ok: false, reason: tr('simProjectBusy') };
     const pType = DATA.PRODUCT_TYPES[config.typeId];
-    if (!pType) return { ok: false, reason: 'Неизвестный тип продукта' };
+    if (!pType) return { ok: false, reason: tr('simUnknownType') };
 
     const origCheck = checkProductOriginality(config);
     if (!origCheck.ok) return origCheck;
@@ -669,7 +678,7 @@ window.DevCorpSim = (function () {
     const totalUpfront = marketing.cost + productionUpfront + keynoteCost;
 
     if (state.money < totalUpfront) {
-      return { ok: false, reason: `Не хватает средств на запуск: нужно $${totalUpfront.toLocaleString()}` };
+      return { ok: false, reason: tr('simNeedLaunch', { amt: '$' + totalUpfront.toLocaleString('en-US') }) };
     }
 
     state.money -= totalUpfront;
@@ -712,7 +721,7 @@ window.DevCorpSim = (function () {
       bugsFixed: 0
     };
 
-    addLog(`Начата разработка: ${pType.icon} «${state.activeProject.name}»`, 'info');
+    addLog(tr('logProjStart', { icon: pType.icon, name: state.activeProject.name }), 'info');
     emit('stateChanged');
     return { ok: true };
   }
@@ -723,7 +732,7 @@ window.DevCorpSim = (function () {
     if (prod) {
       prod.hype = Number((prod.hype + hypeAdd).toFixed(2));
       state.fans += fansAdd;
-      addLog(`Презентация DevConf для «${prod.name}» принесла +${fansAdd} фанатов и +${Math.round(hypeAdd * 100)}% хайпа!`, 'positive');
+      addLog(tr('logKeynote', { name: prod.name, fans: fansAdd, hype: Math.round(hypeAdd * 100) }), 'positive');
       emit('stateChanged');
     }
   }
@@ -787,33 +796,35 @@ window.DevCorpSim = (function () {
     if (state.company.difficulty === 'hardcore') rawScore -= 0.45;
     const finalScore = Number(clamp(rawScore + (Math.random() * 0.6 - 0.3), 2.2, 9.9).toFixed(1));
 
+    const pTypeName = td('PRODUCT_TYPES', pType.id, 'name', pType.name).toLowerCase();
+    const segName = td('SEGMENTS', proj.segment, 'name', proj.segment);
     const reviews = [
       {
         outlet: 'TechPulse',
         score: Number(clamp(finalScore + (Math.random() * 0.6 - 0.3), 2, 10).toFixed(1)),
         quote: finalScore >= 8
-          ? `«${proj.name} задаёт новую планку в сегменте "${proj.segment}"!»`
+          ? tr('revGreat', { name: proj.name, seg: segName })
           : finalScore >= 6
-            ? `«Добротный ${pType.name.toLowerCase()}, достойный внимания.»`
-            : `«Конкуренты в этом году предлагают более свежие решения.»`
+            ? tr('revGood', { type: pTypeName })
+            : tr('revWeak')
       },
       {
         outlet: 'GadgetLab',
         score: Number(clamp(finalScore + (Math.random() * 0.8 - 0.4), 2, 10).toFixed(1)),
         quote: proj.components?.cpu === 'cpu_custom'
-          ? '«Фирменный процессор DevChip обеспечивает молниеносную скорость!»'
+          ? tr('revCpu')
           : designBonus >= 0.45
-            ? '«Смелый авторский дизайн и продуманная эргономика сразу цепляют взгляд!»'
-            : '«Неплохая сборка для своего класса.»'
+            ? tr('revDesign')
+            : tr('revBuild')
       },
       {
         outlet: 'DevReview',
         score: Number(clamp(finalScore + (Math.random() * 0.6 - 0.3), 2, 10).toFixed(1)),
         quote: eco.level >= 2 && proj.usesOwnOS
-          ? '«Бесшовная интеграция с вашей экосистемой устройств — главный козырь!»'
+          ? tr('revEco')
           : unfixedBugs > 4
-            ? '«В день релиза заметны баги прошивки.»'
-            : '«Стабильная работа и приятный опыт.»'
+            ? tr('revBugs')
+            : tr('revStable')
       }
     ];
 
@@ -861,17 +872,17 @@ window.DevCorpSim = (function () {
     state.products.unshift(released);
     state.activeProject = null;
 
-    addLog(`Релиз «${released.name}»! Оценка: ${released.score}/10 (+${gainedRP} RP, +${gainedFans} фанатов)`, finalScore >= 7.5 ? 'positive' : 'info');
+    addLog(tr('logRelease', { name: released.name, score: released.score, rp: gainedRP, fans: gainedFans }), finalScore >= 7.5 ? 'positive' : 'info');
     emit('productReleased', released);
     emit('stateChanged');
   }
 
   function orderAdditionalBatch(productId, amount) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
     const prod = state.products.find(p => p.id === productId);
-    if (!prod || prod.isSoftware) return { ok: false, reason: 'Недоступно для этого продукта' };
+    if (!prod || prod.isSoftware) return { ok: false, reason: tr('simNotAvail') };
     const total = Math.round(prod.unitCost) * amount;
-    if (state.money < total) return { ok: false, reason: `Нужно $${total.toLocaleString()}` };
+    if (state.money < total) return { ok: false, reason: tr('simNeedMoney', { amt: '$' + total.toLocaleString('en-US') }) };
 
     state.money -= total;
     state.monthStats.manufacturingCost += total;
@@ -881,10 +892,10 @@ window.DevCorpSim = (function () {
 
     if (state.factoryLevel === 0) {
       prod.stock += amount;
-      addLog(`Контрактник отгрузил ${amount.toLocaleString()} шт. «${prod.name}»`, 'info');
+      addLog(tr('logBatchSent', { qty: amount.toLocaleString('en-US'), name: prod.name }), 'info');
     } else {
       prod.pendingFactoryUnits += amount;
-      addLog(`Запущено в цех: ${amount.toLocaleString()} шт. «${prod.name}»`, 'info');
+      addLog(tr('logBatchSent', { qty: amount.toLocaleString('en-US'), name: prod.name }), 'info');
     }
     emit('stateChanged');
     return { ok: true };
@@ -901,7 +912,7 @@ window.DevCorpSim = (function () {
     const prod = state?.products.find(p => p.id === productId);
     if (!prod) return;
     prod.activeOnMarket = false;
-    addLog(`Продукт «${prod.name}» снят с продаж.`, 'info');
+    addLog(tr('logStopped', { name: prod.name }), 'info');
     emit('stateChanged');
   }
 
@@ -986,7 +997,7 @@ window.DevCorpSim = (function () {
         const tech = DATA.TECH_TREE.find(t => t.id === state.activeResearch.techId);
         state.unlockedTech.push(state.activeResearch.techId);
         state.activeResearch = null;
-        addLog(`Исследование завершено: ${tech.icon} ${tech.name}!`, 'positive');
+        addLog(tr('logResDone', { icon: tech.icon, name: td('TECH_TREE', tech.id, 'name', tech.name) }), 'positive');
         emit('researchCompleted', tech);
       }
     }
@@ -1005,7 +1016,7 @@ window.DevCorpSim = (function () {
           state.monthStats.salesRevenue += pay;
           state.totalRevenue += pay;
           state.reputation = clamp(state.reputation + 4, 1, 100);
-          addLog(`B2B-контракт «${state.activeB2B.title}» выполнен! Получено +$${pay.toLocaleString()}!`, 'positive');
+          addLog(tr('logB2bDone', { title: state.activeB2B.title, pay: '$' + pay.toLocaleString('en-US') }), 'positive');
           state.activeB2B = null;
         }
       }
@@ -1034,7 +1045,7 @@ window.DevCorpSim = (function () {
     if (state.date.month > 12) {
       state.date.month = 1;
       state.date.year++;
-      addLog(`Наступил ${state.date.year} год! Открываются технологии и стили новой эпохи.`, 'info');
+      addLog(tr('logNewYear', { y: state.date.year }), 'info');
     }
 
     emit('dayTick', state.date);
@@ -1051,7 +1062,7 @@ window.DevCorpSim = (function () {
     if (state.activeB2B) {
       state.activeB2B.weeksLeft--;
       if (state.activeB2B.weeksLeft <= 0) {
-        addLog(`Срыв сроков B2B-контракта «${state.activeB2B.title}»! Репутация -5%.`, 'negative');
+        addLog(tr('logB2bFail', { title: state.activeB2B.title }), 'negative');
         state.reputation = clamp(state.reputation - 5, 1, 100);
         state.activeB2B = null;
       }
@@ -1076,7 +1087,7 @@ window.DevCorpSim = (function () {
         const pType = DATA.PRODUCT_TYPES[rival.specialty] || DATA.PRODUCT_TYPES.smartphone;
         rival.valuation = Math.round(rival.valuation * (1.03 + Math.random() * 0.04));
         if (Math.random() < 0.35 && rival.techLevel < 6) rival.techLevel++;
-        addLog(`Конкурент ${rival.icon} ${rival.name} выпустил новинку (${pType.name}, ${rivalScore}/10)!`, 'warning');
+        addLog(tr('logRivalRelease', { icon: rival.icon, name: rival.name, type: td('PRODUCT_TYPES', pType.id, 'name', pType.name), score: rivalScore }), 'warning');
       }
     }
 
@@ -1094,7 +1105,7 @@ window.DevCorpSim = (function () {
       if (prod.weeksOnMarket > prod.maxWeeks) {
         prod.activeOnMarket = false;
         prod.weeklySales = 0;
-        addLog(`Жизненный цикл «${prod.name}» завершён (снят с рынка).`, 'info');
+        addLog(tr('logLifecycle', { name: prod.name }), 'info');
         continue;
       }
 
@@ -1195,7 +1206,7 @@ window.DevCorpSim = (function () {
     if (state.financeHistory.length > 14) state.financeHistory.shift();
 
     addLog(
-      `Итоги ${mLabel}: доход +$${state.monthStats.salesRevenue.toLocaleString()}, расходы -$${state.monthStats.expenses.toLocaleString()}`,
+      tr('logMonthly', { m: mLabel, inc: '$' + state.monthStats.salesRevenue.toLocaleString('en-US'), exp: '$' + state.monthStats.expenses.toLocaleString('en-US') }),
       state.monthStats.salesRevenue >= state.monthStats.expenses ? 'positive' : 'warning'
     );
 
@@ -1217,7 +1228,7 @@ window.DevCorpSim = (function () {
 
     if (state.money < -25000) {
       state.money += 35000;
-      addLog('Экстренный кредит под залог активов: +$35,000 для спасения компании!', 'warning');
+      addLog(tr('logLoan'), 'warning');
     }
 
     saveGame();
@@ -1242,7 +1253,7 @@ window.DevCorpSim = (function () {
       state.money -= 4500;
       state.monthStats.expenses += 4500;
     }
-    addLog(`Событие: ${ev.title} ${ev.desc}`, ev.type);
+    addLog(tr('logEvent', { title: td('EVENTS', ev.id, 'title', ev.title), desc: td('EVENTS', ev.id, 'desc', ev.desc) }), ev.type);
     emit('randomEvent', ev);
   }
 

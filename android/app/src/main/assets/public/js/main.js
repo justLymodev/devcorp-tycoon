@@ -5,6 +5,9 @@ window.addEventListener('DOMContentLoaded', () => {
   const Office = window.DevCorpOffice;
   const Audio = window.DevCorpAudio;
 
+  const I18n = window.DevCorpI18n;
+  if (I18n) I18n.applyStaticDOM();
+
   // Инициализация Canvas офиса
   const canvas = document.getElementById('office-canvas');
   Office.init(canvas, {
@@ -87,12 +90,22 @@ window.addEventListener('DOMContentLoaded', () => {
   function updateMusicHud() {
     const on = Audio.isMusicEnabled();
     const track = Audio.getCurrentTrack();
+    const trMap = I18n ? I18n.t('tracks') : null;
+    const trName = (trMap && trMap[track.id]) || track.name;
     musicToggleBtn.textContent = on ? '🎵' : '🔕';
-    musicTrackLabel.textContent = on ? track.name : 'Музыка выкл.';
+    musicTrackLabel.textContent = on ? trName : (I18n ? I18n.t('musicOff') : 'Музыка выкл.');
     musicTrackLabel.style.opacity = on ? '1' : '0.5';
   }
   UI.syncMusicHud = updateMusicHud;
   updateMusicHud();
+
+  // Переключатель языка в главном меню
+  document.querySelectorAll('#menu-lang-pills .lang-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      Audio.click();
+      UI.changeLanguage(btn.dataset.lang);
+    });
+  });
 
   // Восстанавливаем режим оптимизации
   try {
@@ -105,14 +118,26 @@ window.addEventListener('DOMContentLoaded', () => {
     const next = !Audio.isMusicEnabled();
     Audio.setMusicEnabled(next);
     updateMusicHud();
-    if (next) UI.showToast(`🎵 Играет: ${Audio.getCurrentTrack().name}`, 'info');
+    if (next) {
+      const tr = Audio.getCurrentTrack();
+      const trMap = I18n ? I18n.t('tracks') : null;
+      UI.showToast(`🎵 ${(trMap && trMap[tr.id]) || tr.name}`, 'info');
+    }
   });
 
   musicNextBtn.addEventListener('click', () => {
     if (!Audio.isMusicEnabled()) Audio.setMusicEnabled(true);
     const track = Audio.nextTrack();
     updateMusicHud();
-    UI.showToast(`⏭ Трек: ${track.name}`, 'info');
+    const trMap = I18n ? I18n.t('tracks') : null;
+    UI.showToast(`⏭ ${(trMap && trMap[track.id]) || track.name}`, 'info');
+  });
+
+  // Автосохранение и экономия батареи при сворачивании на Android
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (Sim.getState()) Sim.saveGame();
+    }
   });
 
   // Автозапуск фоновой музыки при первом клике игрока (требование браузеров)
@@ -125,20 +150,21 @@ window.addEventListener('DOMContentLoaded', () => {
   // Настройки / Сохранение / Меню
   document.getElementById('btn-menu').addEventListener('click', () => {
     Audio.click();
+    const tr = (k, fb) => (I18n ? I18n.t(k) : fb);
     UI.openModal(`
       <div class="modal-header">
-        <h2>⚙️ Меню игры</h2>
+        <h2>${tr('menuModalTitle', '⚙️ Меню игры')}</h2>
         <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <button class="btn btn-primary" onclick="window.DevCorpSim.saveGame(); window.DevCorpUI.showToast('Игра сохранена!', 'positive'); window.DevCorpUI.closeModal();">💾 Сохранить игру вручную</button>
-        <button class="btn btn-secondary" onclick="window.DevCorpUI.openSettingsModal();">⚡ Настройки и оптимизация</button>
-        <button class="btn btn-secondary" onclick="window.DevCorpUI.openAboutModal();">💎 Об игре (Lymo)</button>
-        <button class="btn btn-secondary" onclick="window.DevCorpUI.closeModal(); window.DevCorpSim.setSpeed(0); window.DevCorpUI.showMainMenu();">🏠 В главное меню</button>
-        <button class="btn btn-secondary" onclick="window.DevCorpUI.openNewGameModal(true);">🆕 Начать новую компанию</button>
-        <button class="btn btn-danger" onclick="if(confirm('Удалить сохранение и начать заново?')){window.DevCorpSim.deleteSave(); location.reload();}">🗑️ Сбросить сохранение</button>
+        <button class="btn btn-primary" onclick="window.DevCorpSim.saveGame(); window.DevCorpUI.showToast('OK!', 'positive'); window.DevCorpUI.closeModal();">${tr('menuSaveBtn', '💾 Сохранить')}</button>
+        <button class="btn btn-secondary" onclick="window.DevCorpUI.openSettingsModal();">${tr('btnSettings', '⚙️ Настройки')}</button>
+        <button class="btn btn-secondary" onclick="window.DevCorpUI.openAboutModal();">${tr('btnAbout', '💎 Об игре')}</button>
+        <button class="btn btn-secondary" onclick="window.DevCorpUI.closeModal(); window.DevCorpSim.setSpeed(0); window.DevCorpUI.showMainMenu();">${tr('menuMainBtn', '🏠 В главное меню')}</button>
+        <button class="btn btn-secondary" onclick="window.DevCorpUI.openNewGameModal(true);">${tr('btnNewCompany', '🏢 Новая компания')}</button>
+        <button class="btn btn-danger" onclick="if(confirm('${tr('menuResetConfirm', 'Сбросить?')}')){window.DevCorpSim.deleteSave(); location.reload();}">${tr('menuResetBtn', '🗑️ Сбросить')}</button>
       </div>
-      <p class="muted" style="margin-top:14px; font-size:0.8rem;">Горячие клавиши: <b>Пробел</b> — пауза, <b>1 / 2 / 3</b> — скорость времени.</p>
+      <p class="muted" style="margin-top:14px; font-size:0.8rem;">${tr('menuHotkeys', '')}</p>
     `, 'narrow');
   });
 
@@ -266,7 +292,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     const st = Sim.getState();
     const menuVisible = !document.getElementById('main-menu')?.classList.contains('hidden');
-    if (st && !menuVisible) {
+    if (st && !menuVisible && !document.hidden) {
       if (st.speed > 0) {
         const dayInterval = st.speed === 4 ? 0.16 : st.speed === 2 ? 0.36 : 0.72;
         dayAccumulator += dt;

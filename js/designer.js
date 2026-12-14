@@ -348,41 +348,43 @@ window.DevCorpDesigner = (function () {
 
     [hue, sat, light] = hexToHsl(currentHex);
 
+    const tr = (k, fb) => (window.DevCorpI18n ? window.DevCorpI18n.t(k) : fb);
+    const td = (g, id, f, fb) => (window.DevCorpI18n ? window.DevCorpI18n.td(g, id, f, fb) : fb);
     const overlay = document.createElement('div');
     overlay.id = 'color-picker-overlay';
     overlay.className = 'cp-overlay';
     overlay.innerHTML = `
       <div class="cp-window">
         <div class="modal-header" style="margin-bottom:10px;">
-          <h3>🎨 Выбор цвета</h3>
+          <h3>${tr('cpTitle', '🎨 Выбор цвета')}</h3>
           <button type="button" class="modal-close" id="cp-close">✕</button>
         </div>
 
         <canvas id="cp-sl-canvas" width="260" height="160" class="cp-sl-canvas"></canvas>
 
         <div class="form-group" style="margin:10px 0;">
-          <label>Оттенок (Hue): <span id="cp-hue-val">${hue}°</span></label>
+          <label>${tr('cpHue', 'Оттенок (Hue):')} <span id="cp-hue-val">${hue}°</span></label>
           <input type="range" id="cp-hue-slider" min="0" max="360" value="${hue}" class="cp-hue-slider" />
         </div>
 
         <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
           <div id="cp-preview" class="cp-preview" style="background:${currentHex};"></div>
           <div style="flex:1;">
-            <label style="font-size:0.75rem; color:#94a3b8;">HEX код</label>
+            <label style="font-size:0.75rem; color:#94a3b8;">${tr('cpHex', 'HEX код')}</label>
             <input id="cp-hex-input" class="input" value="${currentHex}" maxlength="7" />
           </div>
         </div>
 
         <div class="form-group" style="margin-bottom:12px;">
-          <label>Готовые оттенки материалов</label>
+          <label>${tr('cpSwatches', 'Готовые оттенки материалов')}</label>
           <div class="picker-row">
-            ${DATA.CURATED_PALETTE.map(c => `<div class="color-dot" title="${c.name}" style="background:${c.hex};" data-cp-swatch="${c.hex}"></div>`).join('')}
+            ${DATA.CURATED_PALETTE.map(c => `<div class="color-dot" title="${td('PALETTE', c.hex, 'name', c.name)}" style="background:${c.hex};" data-cp-swatch="${c.hex}"></div>`).join('')}
           </div>
         </div>
 
         <div style="display:flex; gap:8px;">
-          <button type="button" class="btn btn-primary" style="flex:1;" id="cp-apply">Применить цвет</button>
-          <button type="button" class="btn btn-secondary" id="cp-cancel">Отмена</button>
+          <button type="button" class="btn btn-primary" style="flex:1;" id="cp-apply">${tr('cpApply', 'Применить цвет')}</button>
+          <button type="button" class="btn btn-secondary" id="cp-cancel">${tr('cpCancel', 'Отмена')}</button>
         </div>
       </div>
     `;
@@ -475,14 +477,17 @@ window.DevCorpDesigner = (function () {
   }
 
   function renderChipsWithLocks(items, activeVal, attrName, labelKey = 'name') {
+    const td = (g, id, f, fb) => (window.DevCorpI18n ? window.DevCorpI18n.td(g, id, f, fb) : fb);
+    const lockMsg = window.DevCorpI18n ? window.DevCorpI18n.t('dsLockHint') : 'Locked';
     return items.map(item => {
       const ok = isUnlocked(item);
+      const disp = td('DESIGN_STYLES', item.id, 'name', item[labelKey]);
       const title = ok
-        ? item[labelKey]
-        : `Закрыто: требуется ${item.reqTech ? 'исследование' : ''} ${item.minYear ? 'с ' + item.minYear + ' г.' : ''}`;
+        ? disp
+        : `${lockMsg}${item.minYear ? ' (' + item.minYear + '+)' : ''}`;
       return `<button type="button" class="mini-chip ${activeVal === item.id ? 'active' : ''} ${ok ? '' : 'locked'}"
         ${ok ? `${attrName}="${item.id}"` : 'disabled'} title="${title}">
-        ${ok ? '' : '🔒 '}${item[labelKey]}
+        ${ok ? '' : '🔒 '}${disp}
       </button>`;
     }).join('');
   }
@@ -514,17 +519,19 @@ window.DevCorpDesigner = (function () {
       scanner: [{ id: 'ring', label: 'Кольцо' }, { id: 'pad', label: 'Сканер' }, { id: 'button', label: 'Кнопка' }]
     };
 
+    const tr = (k, fb, p) => (window.DevCorpI18n ? window.DevCorpI18n.t(k, p) : fb);
+    const td = (g, id, f, fb) => (window.DevCorpI18n ? window.DevCorpI18n.td(g, id, f, fb) : fb);
     containerEl.innerHTML = `
       <div class="designer-toolbar">
         <div class="designer-score-pill">
-          <span>Дизайн:</span>
+          <span>${tr('dsDesign', 'Дизайн:')}</span>
           <b style="color:${evalRes.percent >= 80 ? '#34d399' : evalRes.percent >= 60 ? '#fbbf24' : '#f87171'};">
             ${evalRes.percent}% (${evalRes.bonus >= 0 ? '+' : ''}${evalRes.bonus})
           </b>
         </div>
         <div style="display:flex; gap:5px;">
-          <button type="button" class="btn btn-sm btn-secondary" id="ds-auto-align" title="Выровнять элементы">✨ Авто</button>
-          <button type="button" class="btn btn-sm btn-secondary" id="ds-reset" title="Сбросить макет">↺</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="ds-auto-align">${tr('dsAuto', '✨ Авто')}</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="ds-reset">↺</button>
         </div>
       </div>
 
@@ -532,34 +539,36 @@ window.DevCorpDesigner = (function () {
         <div class="designer-chassis" id="ds-chassis"
           style="width:${dim.w}px; height:${dim.h}px; border-radius:${radiusPx}px; background:${bodyBg}; border:3px solid ${design.color};">
           <div class="designer-guide-v hidden" id="ds-guide-v"></div>
-          ${design.elements.map(el => `
+          ${design.elements.map(el => {
+            const elName = td('DESIGN_ELEMENTS', el.name, 'name', el.name);
+            return `
             <div class="designer-el ${design.selectedId === el.id ? 'selected' : ''}"
               data-el-id="${el.id}"
-              title="${el.name} (перетащите мышкой)"
+              title="${tr('dsDragTitle', elName, { name: elName })}"
               style="left:${el.x}%; top:${el.y}%; width:${el.w}%; height:${el.h}%;">
               <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
                 ${renderElementInnerSvg(el, design)}
               </svg>
-              <span class="designer-el-tag">${el.name}</span>
+              <span class="designer-el-tag">${elName}</span>
             </div>
-          `).join('')}
+          `; }).join('')}
         </div>
       </div>
 
       <div class="designer-controls">
         <div class="designer-row">
-          <span class="muted">Форма:</span>
+          <span class="muted">${tr('dsShape', 'Форма:')}</span>
           <div class="designer-chips">${renderChipsWithLocks(DATA.DESIGN_STYLES.shapes, design.shape, 'data-shape', 'name')}</div>
         </div>
 
         ${design.isSoftware ? `
           <div class="designer-row">
-            <span class="muted">Тема UI:</span>
+            <span class="muted">${tr('dsTheme', 'Тема UI:')}</span>
             <div class="designer-chips">${renderChipsWithLocks(DATA.DESIGN_STYLES.themes, design.theme, 'data-theme', 'name')}</div>
           </div>
         ` : `
           <div class="designer-row">
-            <span class="muted">Покрытие:</span>
+            <span class="muted">${tr('dsFinish', 'Покрытие:')}</span>
             <div class="designer-chips">${renderChipsWithLocks(DATA.DESIGN_STYLES.finishes, design.finish, 'data-finish', 'name')}</div>
           </div>
         `}
@@ -567,23 +576,23 @@ window.DevCorpDesigner = (function () {
         ${selEl ? `
           <div class="designer-selected-box">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <b style="font-size:0.82rem;">Элемент: ${selEl.name}</b>
+              <b style="font-size:0.82rem;">${tr('dsElement', 'Элемент:')} ${td('DESIGN_ELEMENTS', selEl.name, 'name', selEl.name)}</b>
               <div style="display:flex; gap:4px;">
-                <button type="button" class="mini-chip" id="ds-scale-down">− Размер</button>
-                <button type="button" class="mini-chip" id="ds-scale-up">+ Размер</button>
+                <button type="button" class="mini-chip" id="ds-scale-down">− / S</button>
+                <button type="button" class="mini-chip" id="ds-scale-up">+ / L</button>
               </div>
             </div>
             ${eraStylesForSel ? `
               <div class="designer-chips">${renderChipsWithLocks(eraStylesForSel, selEl.style, 'data-el-style', 'label')}</div>
             ` : staticStyleFallback[selEl.id] ? `
               <div class="designer-chips">
-                ${staticStyleFallback[selEl.id].map(s => `<button type="button" class="mini-chip ${selEl.style === s.id ? 'active' : ''}" data-el-style="${s.id}">${s.label}</button>`).join('')}
+                ${staticStyleFallback[selEl.id].map(s => `<button type="button" class="mini-chip ${selEl.style === s.id ? 'active' : ''}" data-el-style="${s.id}">${td('DESIGN_STYLES', s.id, 'name', s.label)}</button>`).join('')}
               </div>
             ` : ''}
           </div>
         ` : ''}
         <div class="muted" style="font-size:0.73rem; text-align:center;">
-          💡 Новые стили корпуса и камер открываются с годами и исследованиями!
+          ${tr('dsHint', '💡 Новые стили корпуса и камер открываются с годами и исследованиями!')}
         </div>
       </div>
     `;

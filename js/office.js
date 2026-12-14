@@ -250,19 +250,21 @@ window.DevCorpOffice = (function () {
 
       // Всплывающие частицы работы
       if (state.speed > 0 && dist <= 4 && ag.bubbleTimer <= 0) {
+        const I18n = window.DevCorpI18n;
+        const tr = (k, fb) => (I18n ? I18n.t(k) : fb);
         ag.bubbleTimer = 1.8 + Math.random() * 2.4;
         if (ag.mode === 'coffee') {
-          spawnParticle(ag.x, ag.y, '☕ +Энергия', '#fbbf24');
+          spawnParticle(ag.x, ag.y, tr('bubbleEnergy', '☕ +Энергия'), '#fbbf24');
         } else if (state.activeProject) {
           const role = emp ? emp.role : 'programmer';
           const map = {
-            programmer: ['+Код', '#60a5fa'],
-            engineer: ['+Железо', '#fbbf24'],
-            designer: ['+Дизайн', '#f472b6'],
-            marketer: ['+Хайп', '#34d399'],
+            programmer: [tr('bubbleCode', '+Код'), '#60a5fa'],
+            engineer: [tr('bubbleHw', '+Железо'), '#fbbf24'],
+            designer: [tr('bubbleDesign', '+Дизайн'), '#f472b6'],
+            marketer: [tr('bubbleHype', '+Хайп'), '#34d399'],
             researcher: ['+RP', '#c084fc']
           };
-          const [txt, col] = map[role] || ['+Работа', '#60a5fa'];
+          const [txt, col] = map[role] || [tr('bubbleWork', '+Работа'), '#60a5fa'];
           spawnParticle(ag.x, ag.y, txt, col);
         } else if (state.activeResearch) {
           spawnParticle(ag.x, ag.y, '🔬 +R&D', '#c084fc');
@@ -297,7 +299,8 @@ window.DevCorpOffice = (function () {
 
   function ensureStaticLayer(state, layout) {
     const ownedKey = (state.officeItems || []).join(',');
-    const key = `${state.officeLevel}|${state.company.name}|${state.company.color}|${state.company.logo}|${!!state.company.customLogoDataUrl}|${ownedKey}`;
+    const langCode = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
+    const key = `${langCode}|${state.officeLevel}|${state.company.name}|${state.company.color}|${state.company.logo}|${!!state.company.customLogoDataUrl}|${ownedKey}`;
     if (staticCanvas && staticKey === key) return staticCanvas;
 
     if (!staticCanvas) staticCanvas = document.createElement('canvas');
@@ -358,7 +361,10 @@ window.DevCorpOffice = (function () {
     }
     s.fillStyle = 'rgba(226,232,240,0.55)';
     s.font = '500 11px Inter, system-ui, sans-serif';
-    s.fillText(layout.info.name, layout.W * 0.5, 50);
+    const officeTitle = window.DevCorpI18n
+      ? window.DevCorpI18n.td('OFFICE_LEVELS', state.officeLevel, 'name', layout.info.name)
+      : layout.info.name;
+    s.fillText(officeTitle, layout.W * 0.5, 50);
 
     // 3. Зона кофе-бара (статика)
     const ownedItems = new Set(state.officeItems || []);
@@ -378,7 +384,8 @@ window.DevCorpOffice = (function () {
     s.fillText('☕', cf.x, cf.y + 1);
     s.fillStyle = ownedItems.has('espresso_pro') ? '#fbbf24' : '#94a3b8';
     s.font = '600 9px Inter, sans-serif';
-    s.fillText(ownedItems.has('espresso_pro') ? 'Barista Pro' : 'Кофе-бар', cf.x, cf.y + 23);
+    const coffeeLbl = window.DevCorpI18n ? window.DevCorpI18n.t('canvasCoffee') : 'Кофе-бар';
+    s.fillText(ownedItems.has('espresso_pro') ? 'Barista Pro' : coffeeLbl, cf.x, cf.y + 23);
 
     // 4. Зона отдыха / диван (статика)
     const lg = layout.loungeSpot;
@@ -456,7 +463,9 @@ window.DevCorpOffice = (function () {
       ctx.fillStyle = isHovered ? '#93c5fd' : 'rgba(148,163,184,0.45)';
       ctx.font = '600 10px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(isHovered ? '+ Нанять сюда' : 'Свободно', x, y + 46);
+      const freeTxt = window.DevCorpI18n ? window.DevCorpI18n.t('canvasFree') : 'Свободно';
+      const hireTxt = window.DevCorpI18n ? window.DevCorpI18n.t('canvasHireHere') : '+ Нанять сюда';
+      ctx.fillText(isHovered ? hireTxt : freeTxt, x, y + 46);
     }
   }
 
@@ -747,7 +756,10 @@ window.DevCorpOffice = (function () {
     ctx.fillStyle = 'rgba(148,163,184,0.6)';
     ctx.font = '11px Inter, system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('Кликните по сотруднику для управления или по пустому столу для найма', 18, layout.H - 14);
+    const hintTxt = window.DevCorpI18n
+      ? window.DevCorpI18n.t('canvasHint')
+      : 'Кликните по сотруднику для управления или по пустому столу для найма';
+    ctx.fillText(hintTxt, 18, layout.H - 14);
 
     ctx.restore();
   }

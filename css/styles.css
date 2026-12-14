@@ -68,7 +68,8 @@ input, select, textarea {
 .hud-left, .hud-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  flex-shrink: 0;
 }
 
 .company-badge {
@@ -130,12 +131,12 @@ input, select, textarea {
 .stat-pill.rep .pill-val { color: #fbbf24; }
 
 .hud-center {
-  flex: 1;
+  flex: 1 1 170px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-width: 0;
+  gap: 8px;
+  min-width: 150px;
   overflow: hidden;
 }
 
@@ -144,7 +145,8 @@ input, select, textarea {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 5px 10px;
-  min-width: 160px;
+  flex: 1 1 130px;
+  min-width: 110px;
   max-width: 240px;
   cursor: pointer;
   transition: border-color 0.2s;
@@ -472,10 +474,39 @@ input, select, textarea {
 .tech-tree-scroll {
   flex: 1;
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 20px;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.lang-pills {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.lang-pill {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lang-pill.active {
+  background: rgba(59, 130, 246, 0.25);
+  border-color: var(--primary);
+  color: #fff;
 }
 
 .tech-tree-canvas {
@@ -1440,16 +1471,33 @@ body.eco-mode .shop-card:hover {
   }
 }
 
-@media (max-width: 1360px) {
+.show-mobile { display: none; }
+
+@media (max-width: 1440px) {
   .idle-hint { display: none; }
+  .hud { padding: 0 10px; gap: 6px; }
+  .hud-left, .hud-right { gap: 6px; }
+  .hud-center { min-width: 110px; }
+  .hud-progress-pill { min-width: 96px; padding: 4px 8px; }
+  .company-badge { padding: 4px 8px; }
+  .company-name { max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .company-sub { display: none; }
+  .stat-pill { min-width: 56px; padding: 4px 6px; }
+  .pill-val { font-size: 0.84rem; }
+  .date-box { padding: 4px 7px; gap: 5px; }
+  .date-text { min-width: 78px; font-size: 0.78rem; }
+  .music-track-name { max-width: 74px; }
 }
 
 @media (max-width: 768px) {
   .hide-mobile { display: none; }
+  .show-mobile { display: inline; }
+  .hud-left, .hud-right { flex-shrink: initial; }
+  .hud-center { min-width: 0; }
   .hud {
     height: auto;
     min-height: 54px;
-    padding: 6px 8px;
+    padding: max(6px, env(safe-area-inset-top)) 8px 6px;
     flex-wrap: wrap;
     gap: 6px;
   }
@@ -1481,7 +1529,20 @@ body.eco-mode .shop-card:hover {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .hud-center { display: none; }
+  .hud-center {
+    order: 3;
+    width: 100%;
+    flex: 0 0 100%;
+    gap: 6px;
+  }
+  .hud-center:has(.idle-hint):not(:has(.hud-progress-pill)),
+  .idle-hint { display: none; }
+  .hud-progress-pill {
+    min-width: 0;
+    flex: 1;
+    max-width: none;
+    padding: 4px 8px;
+  }
   .hud-right {
     width: 100%;
     justify-content: space-between;
@@ -1523,7 +1584,7 @@ body.eco-mode .shop-card:hover {
   }
   .sidebar {
     width: 100%;
-    height: 56px;
+    height: calc(56px + env(safe-area-inset-bottom));
     flex-shrink: 0;
     display: flex;
     flex-direction: row;
@@ -1531,7 +1592,7 @@ body.eco-mode .shop-card:hover {
     justify-content: space-between;
     border-right: none;
     border-top: 1px solid var(--border);
-    padding: 4px 6px;
+    padding: 4px 6px max(4px, env(safe-area-inset-bottom));
     gap: 3px;
     overflow: hidden;
   }
@@ -1542,8 +1603,9 @@ body.eco-mode .shop-card:hover {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    padding: 2px;
-    font-size: 0.58rem;
+    padding: 2px 1px;
+    font-size: 0.54rem;
+    letter-spacing: -0.2px;
     line-height: 1.1;
     min-width: 0;
     align-items: center;
@@ -1574,7 +1636,9 @@ body.eco-mode .shop-card:hover {
   .tab-view { padding: 12px; }
   #tab-office { padding: 8px; }
   .modal-backdrop { padding: 8px; }
-  .modal-box { padding: 16px; max-height: 94vh; }
+  .modal-box { padding: 16px; max-height: 94vh; -webkit-overflow-scrolling: touch; }
+  .keynote-accents { grid-template-columns: 1fr; }
+  .cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .office-overlay-top {
     top: 8px;
     right: 8px;

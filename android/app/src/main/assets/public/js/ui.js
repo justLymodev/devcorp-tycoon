@@ -1,10 +1,23 @@
-// Интерфейс, дерево технологий, конструктор продуктов, HR и завод DevCorp Tycoon
+// Интерфейс, дерево технологий, конструктор продуктов, HR, завод и локализация DevCorp Tycoon
 window.DevCorpUI = (function () {
   const DATA = window.DEVCORP_DATA;
-  const MONTHS_RU = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
 
   let currentTab = 'office';
   let creatorDraft = null;
+
+  // Кэш для предотвращения лишних перерисовок DOM на Android/слабых ПК
+  let lastHudBarsHtml = '';
+  let lastFeedSig = '';
+  let lastEventsSig = '';
+  let lastUpgradeSig = '';
+
+  function t(key, params) {
+    return window.DevCorpI18n ? window.DevCorpI18n.t(key, params) : key;
+  }
+
+  function td(group, id, field, fallback) {
+    return window.DevCorpI18n ? window.DevCorpI18n.td(group, id, field, fallback) : fallback;
+  }
 
   function fmtMoney(n) {
     const sign = n < 0 ? '-' : '';
@@ -53,19 +66,32 @@ window.DevCorpUI = (function () {
     renderActiveTab();
   }
 
+  function invalidateCache() {
+    lastHudBarsHtml = '';
+    lastFeedSig = '';
+    lastEventsSig = '';
+    lastUpgradeSig = '';
+  }
+
   function renderHUD() {
     const st = window.DevCorpSim.getState();
     if (!st) return;
 
     const logoEl = document.getElementById('hud-logo');
-    if (st.company.customLogoDataUrl) {
-      logoEl.innerHTML = `<img src="${st.company.customLogoDataUrl}" alt="logo" style="width:28px;height:28px;object-fit:contain;border-radius:6px;display:block;" />`;
+    const wantImg = !!st.company.customLogoDataUrl;
+    if (wantImg) {
+      if (!logoEl.dataset.imgSrc || logoEl.dataset.imgSrc !== st.company.customLogoDataUrl) {
+        logoEl.dataset.imgSrc = st.company.customLogoDataUrl;
+        logoEl.innerHTML = `<img src="${st.company.customLogoDataUrl}" alt="logo" style="width:28px;height:28px;object-fit:contain;border-radius:6px;display:block;" />`;
+      }
     } else {
-      logoEl.textContent = st.company.logo;
+      if (logoEl.dataset.imgSrc) delete logoEl.dataset.imgSrc;
+      if (logoEl.textContent !== st.company.logo) logoEl.textContent = st.company.logo;
     }
+
     document.getElementById('hud-name').textContent = st.company.name;
     const office = DATA.OFFICE_LEVELS[st.officeLevel];
-    document.getElementById('hud-office-name').textContent = office.name;
+    document.getElementById('hud-office-name').textContent = td('OFFICE_LEVELS', st.officeLevel, 'name', office.name);
 
     const moneyEl = document.getElementById('hud-money');
     moneyEl.textContent = fmtMoney(st.money);
@@ -75,20 +101,20 @@ window.DevCorpUI = (function () {
     document.getElementById('hud-fans').textContent = fmtNum(st.fans);
     document.getElementById('hud-rep').textContent = `${Math.round(st.reputation)}%`;
 
-    document.getElementById('hud-date').textContent = `Нед ${st.date.week} · ${MONTHS_RU[st.date.month - 1]} ${st.date.year}`;
+    const months = t('months');
+    const mName = Array.isArray(months) ? months[st.date.month - 1] : st.date.month;
+    document.getElementById('hud-date').textContent = t('hudWeek', { w: st.date.week, m: mName, y: st.date.year });
 
     document.querySelectorAll('.spd-btn').forEach(btn => {
       btn.classList.toggle('active', Number(btn.dataset.speed) === st.speed);
     });
 
-    // Бейджи навигации
     document.getElementById('badge-staff').textContent = `${st.staff.length}/${office.maxStaff}`;
     const activeProdCount = st.products.filter(p => p.activeOnMarket).length;
     const prodBadge = document.getElementById('badge-products');
     prodBadge.textContent = activeProdCount;
     prodBadge.classList.toggle('hidden', activeProdCount === 0);
 
-    // Активные полосы прогресса в HUD
     const bars = document.getElementById('hud-status-bars');
     let html = '';
     if (st.activeProject) {
@@ -105,52 +131,70 @@ window.DevCorpUI = (function () {
     }
     if (st.activeResearch) {
       const pct = Math.min(100, Math.round((st.activeResearch.progressDays / st.activeResearch.totalDays) * 100));
+      const rName = td('TECH_TREE', st.activeResearch.techId, 'name', st.activeResearch.name);
       html += `
         <div class="hud-progress-pill" onclick="window.DevCorpUI.switchTab('research')">
           <div class="hud-progress-top">
-            <span>🔬 ${st.activeResearch.name}</span>
+            <span>🔬 ${rName}</span>
             <span>${pct}%</span>
           </div>
           <div class="progress-track"><div class="progress-fill purple" style="width:${pct}%"></div></div>
         </div>`;
     }
     if (!st.activeProject && !st.activeResearch) {
-      html = `<span class="muted idle-hint" style="font-size:0.8rem; white-space:nowrap;">Ожидание проекта</span>`;
+      html = `<span class="muted idle-hint" style="font-size:0.8rem; white-space:nowrap;">${t('hudIdle')}</span>`;
     }
-    bars.innerHTML = html;
+    if (html !== lastHudBarsHtml) {
+      lastHudBarsHtml = html;
+      bars.innerHTML = html;
+    }
   }
 
   function renderOfficeOverlay() {
     const st = window.DevCorpSim.getState();
     if (!st) return;
     const office = DATA.OFFICE_LEVELS[st.officeLevel];
-    document.getElementById('office-capacity-chip').textContent = `Места: ${st.staff.length} / ${office.maxStaff}`;
+    document.getElementById('office-capacity-chip').textContent = t('officeSeats', { cur: st.staff.length, max: office.maxStaff });
 
     const upgBtn = document.getElementById('btn-upgrade-office');
     const nextOffice = DATA.OFFICE_LEVELS[st.officeLevel + 1];
-    if (nextOffice) {
-      upgBtn.classList.remove('hidden');
-      upgBtn.textContent = `⬆️ ${nextOffice.name} (${fmtMoney(nextOffice.upgradeCost)})`;
-      upgBtn.disabled = st.money < nextOffice.upgradeCost;
-    } else {
-      upgBtn.classList.add('hidden');
+    const lang = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
+    const upgSig = nextOffice ? `${lang}|${st.officeLevel}|${st.money >= nextOffice.upgradeCost}` : `max`;
+    if (upgSig !== lastUpgradeSig) {
+      lastUpgradeSig = upgSig;
+      if (nextOffice) {
+        upgBtn.classList.remove('hidden');
+        const nName = td('OFFICE_LEVELS', nextOffice.level, 'name', nextOffice.name);
+        upgBtn.textContent = `⬆️ ${nName} (${fmtMoney(nextOffice.upgradeCost)})`;
+        upgBtn.disabled = st.money < nextOffice.upgradeCost;
+      } else {
+        upgBtn.classList.add('hidden');
+      }
     }
 
-    // Активные события
-    const evBox = document.getElementById('active-events-box');
-    evBox.innerHTML = st.activeEvents.map(e => `
-      <div class="event-banner ${e.type}">
-        <b>${e.title}</b> (${e.remainingWeeks} нед.)
-      </div>
-    `).join('');
+    const evSig = `${lang}|` + st.activeEvents.map(e => `${e.id}:${e.remainingWeeks}`).join(',');
+    if (evSig !== lastEventsSig) {
+      lastEventsSig = evSig;
+      const evBox = document.getElementById('active-events-box');
+      evBox.innerHTML = st.activeEvents.map(e => {
+        const evTitle = td('EVENTS', e.id, 'title', e.title);
+        return `
+        <div class="event-banner ${e.type}">
+          <b>${evTitle}</b> (${e.remainingWeeks})
+        </div>
+      `; }).join('');
+    }
 
-    // Лента новостей
-    const feed = document.getElementById('feed-list');
-    feed.innerHTML = st.logs.map(l => `
-      <div class="feed-item ${l.type}">
-        <span class="feed-stamp">[${l.stamp}]</span>${l.text}
-      </div>
-    `).join('');
+    const feedSig = `${st.logs.length}|${st.logs[0] ? st.logs[0].id : ''}`;
+    if (feedSig !== lastFeedSig) {
+      lastFeedSig = feedSig;
+      const feed = document.getElementById('feed-list');
+      feed.innerHTML = st.logs.map(l => `
+        <div class="feed-item ${l.type}">
+          <span class="feed-stamp">[${l.stamp}]</span>${l.text}
+        </div>
+      `).join('');
+    }
   }
 
   function renderResearchTree() {
@@ -164,10 +208,7 @@ window.DevCorpUI = (function () {
     const padY = 20;
 
     function pos(t) {
-      return {
-        x: padX + t.col * colW,
-        y: padY + t.row * rowH
-      };
+      return { x: padX + t.col * colW, y: padY + t.row * rowH };
     }
 
     let svgLines = '<svg class="tech-svg-lines">';
@@ -205,12 +246,12 @@ window.DevCorpUI = (function () {
 
       let foot = '';
       if (isDone) {
-        foot = `<span style="color:#34d399;">✓ Изучено</span><span>${tech.minYear || 2014} г.</span>`;
+        foot = `<span style="color:#34d399;">${t('techDone')}</span><span>${tech.minYear || 2014}</span>`;
       } else if (isResearching) {
         const pct = Math.min(100, Math.round((st.activeResearch.progressDays / st.activeResearch.totalDays) * 100));
-        foot = `<span style="color:#c084fc;">Идёт... ${pct}%</span><span>${tech.days} дн.</span>`;
+        foot = `<span style="color:#c084fc;">${t('techProgress', { pct })}</span><span>${t('techDays', { d: tech.days })}</span>`;
       } else if (!eraMet) {
-        foot = `<span style="color:#fbbf24;">🔒 Эпоха ${tech.minYear}+</span><span class="muted">${tech.rpCost} RP</span>`;
+        foot = `<span style="color:#fbbf24;">${t('techEraLock', { y: tech.minYear })}</span><span class="muted">${tech.rpCost} RP</span>`;
       } else {
         foot = `
           <span style="color:${st.rp >= tech.rpCost ? '#c084fc' : '#f87171'};">${tech.rpCost} RP</span>
@@ -218,15 +259,18 @@ window.DevCorpUI = (function () {
         `;
       }
 
+      const tName = td('TECH_TREE', tech.id, 'name', tech.name);
+      const tDesc = td('TECH_TREE', tech.id, 'desc', tech.desc);
+
       nodesHtml += `
         <div class="tech-node ${cls}" style="left:${p.x}px; top:${p.y}px;"
           data-tech-id="${tech.id}"
-          title="${tech.desc}">
+          title="${tDesc}">
           <div class="tech-node-top">
             <span>${tech.icon}</span>
-            <span>${tech.name}</span>
+            <span>${tName}</span>
           </div>
-          <div class="tech-node-desc">${tech.desc}</div>
+          <div class="tech-node-desc">${tDesc}</div>
           <div class="tech-node-foot">${foot}</div>
         </div>
       `;
@@ -239,7 +283,7 @@ window.DevCorpUI = (function () {
         const res = window.DevCorpSim.startResearch(node.dataset.techId);
         if (res.ok) {
           window.DevCorpAudio?.click();
-          showToast('Исследование запущено!', 'info');
+          showToast(t('toastOk'), 'info');
           renderResearchTree();
           renderHUD();
         } else {
@@ -259,16 +303,14 @@ window.DevCorpUI = (function () {
     const ecoHtml = `
       <div class="eco-banner" style="grid-column: 1 / -1;">
         <div>
-          <div style="font-weight:700; font-size:0.98rem;">🌐 Экосистема ${st.company.name}: Уровень ${eco.level} / 5</div>
+          <div style="font-weight:700; font-size:0.98rem;">${t('ecoTitle', { name: st.company.name, lvl: eco.level })}</div>
           <div class="muted" style="font-size:0.8rem;">
-            ${eco.hasOwnOS
-              ? `Выпускайте софт и устройства на Фирменной ОС (${eco.categories} катег.), чтобы усилить синергию!`
-              : 'Изучите «Своя ОС и Экосистема v1», чтобы устройства усиливали продажи друг друга.'}
+            ${eco.hasOwnOS ? t('ecoDescOn', { cats: eco.categories }) : t('ecoDescOff')}
           </div>
         </div>
         <div style="display:flex; gap:14px; font-size:0.86rem;">
-          <span>Спрос: <b style="color:#34d399;">+${Math.round((eco.demandMult - 1) * 100)}%</b></span>
-          <span>Оценка: <b style="color:#c084fc;">+${eco.scoreBonus}</b></span>
+          <span>${t('ecoDemand')} <b style="color:#34d399;">+${Math.round((eco.demandMult - 1) * 100)}%</b></span>
+          <span>${t('ecoScore')} <b style="color:#c084fc;">+${eco.scoreBonus}</b></span>
           <span>DevChip: <b>${eco.hasOwnChip ? '✓' : '—'}</b></span>
         </div>
       </div>
@@ -277,9 +319,9 @@ window.DevCorpUI = (function () {
     if (st.products.length === 0) {
       container.innerHTML = ecoHtml + `
         <div class="panel-card" style="grid-column: 1 / -1; text-align:center; padding:42px;">
-          <h3>У вас пока нет выпущенных продуктов</h3>
-          <p class="muted" style="margin:8px 0 16px;">Начните с простого приложения или кнопочного телефона, чтобы заработать первые деньги и RP!</p>
-          <button class="btn btn-primary" onclick="window.DevCorpUI.openProductCreator()">✨ Создать первый продукт</button>
+          <h3>${t('prodEmptyTitle')}</h3>
+          <p class="muted" style="margin:8px 0 16px;">${t('prodEmptyDesc')}</p>
+          <button class="btn btn-primary" onclick="window.DevCorpUI.openProductCreator()">${t('prodEmptyBtn')}</button>
         </div>
       `;
       return;
@@ -287,11 +329,12 @@ window.DevCorpUI = (function () {
 
     container.innerHTML = ecoHtml + st.products.map(p => {
       const pType = DATA.PRODUCT_TYPES[p.typeId];
+      const pTypeName = td('PRODUCT_TYPES', p.typeId, 'name', pType.name);
       const tier = DATA.PRODUCT_TIERS[p.tierId] || DATA.PRODUCT_TIERS.standard;
       const scoreCls = p.score >= 7.5 ? 'score-high' : p.score >= 5.5 ? 'score-mid' : 'score-low';
       const stockTxt = p.isSoftware
-        ? '∞ (Цифра)'
-        : `${fmtNum(p.stock)} шт.${p.pendingFactoryUnits > 0 ? ` (+${fmtNum(p.pendingFactoryUnits)} в цеху)` : ''}`;
+        ? t('prodDigital')
+        : `${fmtNum(p.stock)}${p.pendingFactoryUnits > 0 ? ` ${t('prodInFactory', { n: fmtNum(p.pendingFactoryUnits) })}` : ''}`;
 
       return `
         <div class="product-card">
@@ -300,36 +343,36 @@ window.DevCorpUI = (function () {
               ${p.design && window.DevCorpDesigner ? window.DevCorpDesigner.renderThumbnailSvg(p.design, 44, 56) : ''}
               <div>
                 <div style="font-weight:700; font-size:1.02rem;">${pType.icon} ${p.name}</div>
-                <div class="muted" style="font-size:0.78rem;">${pType.name} · Пок. ${p.generation || 1} (${tier.name}) · ${p.releaseDate}</div>
+                <div class="muted" style="font-size:0.78rem;">${pTypeName} · ${t('prodGen', { g: p.generation || 1 })} (${tier.name}) · ${p.releaseDate}</div>
               </div>
             </div>
             <div class="score-badge ${scoreCls}">${p.score}/10</div>
           </div>
 
           <div class="product-stats-row">
-            <div><span class="muted">Цена</span><b>${fmtMoney(p.retailPrice)}</b></div>
-            <div><span class="muted">Продано</span><b>${fmtNum(p.soldTotal)}</b></div>
-            <div><span class="muted">Прибыль</span><b style="color:${p.profitTotal >= 0 ? '#34d399' : '#f87171'};">${fmtMoney(p.profitTotal)}</b></div>
+            <div><span class="muted">${t('prodPrice')}</span><b>${fmtMoney(p.retailPrice)}</b></div>
+            <div><span class="muted">${t('prodSold')}</span><b>${fmtNum(p.soldTotal)}</b></div>
+            <div><span class="muted">${t('prodProfit')}</span><b style="color:${p.profitTotal >= 0 ? '#34d399' : '#f87171'};">${fmtMoney(p.profitTotal)}</b></div>
           </div>
 
           <div style="display:flex; justify-content:space-between; font-size:0.8rem;">
-            <span class="muted">Склад: <b style="color:#f1f5f9;">${stockTxt}</b></span>
+            <span class="muted">${t('prodStock')} <b style="color:#f1f5f9;">${stockTxt}</b></span>
             <span style="color:${p.activeOnMarket ? '#34d399' : '#94a3b8'};">
-              ${p.activeOnMarket ? `В продаже (${p.weeklySales}/нед)` : 'Снят с продаж'}
+              ${p.activeOnMarket ? t('prodOnSale', { n: p.weeklySales }) : t('prodStopped')}
             </span>
           </div>
 
           <div class="product-actions">
-            <button class="btn btn-sm btn-primary" onclick="window.DevCorpUI.openSequelCreator('${p.id}')" title="Выпустить следующее поколение линейки">🧬 Новое поколение</button>
+            <button class="btn btn-sm btn-primary" onclick="window.DevCorpUI.openSequelCreator('${p.id}')">${t('prodSequelBtn')}</button>
             ${!p.isSoftware && p.activeOnMarket ? `
               <button class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.batchProduct('${p.id}', 2000)">+2,000</button>
               <button class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.batchProduct('${p.id}', 10000)">+10,000</button>
               <button class="btn btn-sm ${p.autoRestock ? 'btn-success' : 'btn-secondary'}" onclick="window.DevCorpUI.toggleRestock('${p.id}')">
-                ${p.autoRestock ? '♻️ Авто' : '♻️ Выкл'}
+                ${p.autoRestock ? t('prodAutoOn') : t('prodAutoOff')}
               </button>
             ` : ''}
             ${p.activeOnMarket ? `
-              <button class="btn btn-sm btn-danger" onclick="window.DevCorpUI.stopProduct('${p.id}')">Снять</button>
+              <button class="btn btn-sm btn-danger" onclick="window.DevCorpUI.stopProduct('${p.id}')">${t('prodStopBtn')}</button>
             ` : ''}
           </div>
         </div>
@@ -341,38 +384,39 @@ window.DevCorpUI = (function () {
     const st = window.DevCorpSim.getState();
     if (!st) return;
     const office = DATA.OFFICE_LEVELS[st.officeLevel];
-    document.getElementById('hr-capacity-chip').textContent = `Штат: ${st.staff.length} / ${office.maxStaff}`;
+    document.getElementById('hr-capacity-chip').textContent = t('hrStaffChip', { cur: st.staff.length, max: office.maxStaff });
 
     const staffEl = document.getElementById('staff-list');
     if (st.staff.length === 0) {
-      staffEl.innerHTML = `<div class="panel-card muted">Пока вы работаете в одиночку как CEO. Наймите специалистов справа!</div>`;
+      staffEl.innerHTML = `<div class="panel-card muted">${t('hrSoloHint')}</div>`;
     } else {
       staffEl.innerHTML = st.staff.map(emp => {
         const role = DATA.ROLES[emp.role];
+        const roleName = td('ROLES', emp.role, 'name', role.name);
         return `
           <div class="emp-card">
             <div class="emp-head">
               <div>
                 <div style="font-weight:700;">${emp.name}</div>
-                <div class="muted" style="font-size:0.75rem;">Ур. ${emp.level} · ${emp.tier} · ${fmtMoney(emp.salary)}/мес</div>
+                <div class="muted" style="font-size:0.75rem;">${t('hrLvl', { lvl: emp.level })} · ${td('EMP_TIERS', emp.tier, 'name', emp.tier)} · ${t('hrSalaryMo', { s: fmtMoney(emp.salary) })}</div>
               </div>
-              <span class="emp-role-pill">${role.icon} ${role.name}</span>
+              <span class="emp-role-pill">${role.icon} ${roleName}</span>
             </div>
-            ${emp.trait ? `<div class="trait-tag" title="${emp.trait.desc}">✨ ${emp.trait.name}: ${emp.trait.desc}</div>` : ''}
+            ${emp.trait ? `<div class="trait-tag" title="${td('TRAITS', emp.trait.id, 'desc', emp.trait.desc)}">✨ ${td('TRAITS', emp.trait.id, 'name', emp.trait.name)}: ${td('TRAITS', emp.trait.id, 'desc', emp.trait.desc)}</div>` : ''}
             <div class="skill-mini-grid">
-              <span>Код: <b>${emp.skills.code}</b></span>
-              <span>Железо: <b>${emp.skills.hardware}</b></span>
-              <span>Дизайн: <b>${emp.skills.design}</b></span>
+              <span>${t('hrCode')} <b>${emp.skills.code}</b></span>
+              <span>${t('hrHw')} <b>${emp.skills.hardware}</b></span>
+              <span>${t('hrDesign')} <b>${emp.skills.design}</b></span>
               <span>R&D: <b>${emp.skills.research}</b></span>
             </div>
             <div style="display:flex; gap:10px; font-size:0.75rem; color:#94a3b8;">
-              <span>⚡ Энергия: ${Math.round(emp.energy)}%</span>
-              <span>😊 Настрой: ${Math.round(emp.mood)}%</span>
+              <span>${t('hrEnergy', { v: Math.round(emp.energy) })}</span>
+              <span>${t('hrMood', { v: Math.round(emp.mood) })}</span>
             </div>
-            <div style="display:flex; gap:6px; margin-top:4px;">
-              <button class="btn btn-sm btn-primary" onclick="window.DevCorpUI.trainEmp('${emp.id}')">🎓 Обучить</button>
-              <button class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.bonusEmp('${emp.id}')">💵 Премия</button>
-              <button class="btn btn-sm btn-danger" onclick="window.DevCorpUI.fireEmp('${emp.id}')">Уволить</button>
+            <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">
+              <button class="btn btn-sm btn-primary" onclick="window.DevCorpUI.trainEmp('${emp.id}')">${t('hrTrain')}</button>
+              <button class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.bonusEmp('${emp.id}')">${t('hrBonus')}</button>
+              <button class="btn btn-sm btn-danger" onclick="window.DevCorpUI.fireEmp('${emp.id}')">${t('hrFire')}</button>
             </div>
           </div>
         `;
@@ -382,25 +426,26 @@ window.DevCorpUI = (function () {
     const candEl = document.getElementById('candidates-list');
     candEl.innerHTML = st.candidates.map(c => {
       const role = DATA.ROLES[c.role];
+      const roleName = td('ROLES', c.role, 'name', role.name);
       const full = st.staff.length >= office.maxStaff;
       return `
         <div class="emp-card">
           <div class="emp-head">
             <div>
               <div style="font-weight:700;">${c.name}</div>
-              <div class="muted" style="font-size:0.75rem;">${c.tier} · ЗП ${fmtMoney(c.salary)}/мес</div>
+              <div class="muted" style="font-size:0.75rem;">${td('EMP_TIERS', c.tier, 'name', c.tier)} · ${t('hrSalary', { s: fmtMoney(c.salary) })}</div>
             </div>
-            <span class="emp-role-pill">${role.icon} ${role.name}</span>
+            <span class="emp-role-pill">${role.icon} ${roleName}</span>
           </div>
-          ${c.trait ? `<div class="trait-tag">${c.trait.name}: ${c.trait.desc}</div>` : ''}
+          ${c.trait ? `<div class="trait-tag">${td('TRAITS', c.trait.id, 'name', c.trait.name)}: ${td('TRAITS', c.trait.id, 'desc', c.trait.desc)}</div>` : ''}
           <div class="skill-mini-grid">
-            <span>Код: <b>${c.skills.code}</b></span>
-            <span>Железо: <b>${c.skills.hardware}</b></span>
-            <span>Дизайн: <b>${c.skills.design}</b></span>
+            <span>${t('hrCode')} <b>${c.skills.code}</b></span>
+            <span>${t('hrHw')} <b>${c.skills.hardware}</b></span>
+            <span>${t('hrDesign')} <b>${c.skills.design}</b></span>
             <span>R&D: <b>${c.skills.research}</b></span>
           </div>
           <button class="btn btn-sm btn-success" ${full ? 'disabled' : ''} onclick="window.DevCorpUI.hireCand('${c.id}')">
-            ${full ? 'Нет мест в офисе' : `Нанять (${fmtMoney(c.hireCost)})`}
+            ${full ? t('hrNoSeats') : t('hrHire', { c: fmtMoney(c.hireCost) })}
           </button>
         </div>
       `;
@@ -416,32 +461,36 @@ window.DevCorpUI = (function () {
     const cap = window.DevCorpSim.getFactoryCapacityPerMonth();
     const costMult = window.DevCorpSim.getUnitCostMultiplier();
 
+    const curName = td('FACTORY_LEVELS', current.level, 'name', current.name);
+    const curDesc = td('FACTORY_LEVELS', current.level, 'desc', current.desc);
     const activeQueue = st.products.filter(p => !p.isSoftware && p.pendingFactoryUnits > 0);
 
     let nextBtnHtml = '';
     if (next) {
       const hasReq = !next.reqTech || window.DevCorpSim.hasTech(next.reqTech);
-      const reqTechObj = next.reqTech ? DATA.TECH_TREE.find(t => t.id === next.reqTech) : null;
+      const reqTechObj = next.reqTech ? DATA.TECH_TREE.find(t2 => t2.id === next.reqTech) : null;
+      const reqTechName = reqTechObj ? td('TECH_TREE', reqTechObj.id, 'name', reqTechObj.name) : next.reqTech;
+      const nextName = td('FACTORY_LEVELS', next.level, 'name', next.name);
       nextBtnHtml = `
         <button class="btn btn-success" id="btn-build-factory" ${(!hasReq || st.money < next.buildCost) ? 'disabled' : ''}>
           ${hasReq
-            ? `🏗️ ${st.factoryLevel === 0 ? 'Построить' : 'Улучшить до'}: ${next.name} (${fmtMoney(next.buildCost)})`
-            : `🔒 Требуется исследование: ${reqTechObj ? reqTechObj.name : next.reqTech}`}
+            ? t('facBuildBtn', { action: st.factoryLevel === 0 ? t('facBuildVerb') : t('facUpgVerb'), name: nextName, cost: fmtMoney(next.buildCost) })
+            : t('facNeedTech', { name: reqTechName })}
         </button>
       `;
     } else {
-      nextBtnHtml = `<span class="score-badge score-high">🏆 Максимальный уровень производства!</span>`;
+      nextBtnHtml = `<span class="score-badge score-high">${t('facMaxBadge')}</span>`;
     }
 
     container.innerHTML = `
       <div class="factory-hero">
         <div>
-          <div class="muted" style="font-size:0.8rem;">ТЕКУЩАЯ ПРОИЗВОДСТВЕННАЯ БАЗА</div>
-          <h3 style="font-size:1.35rem; margin:4px 0;">🏭 ${current.name}</h3>
-          <p class="muted">${current.desc}</p>
-          <div style="display:flex; gap:18px; margin-top:10px; font-size:0.9rem;">
-            <span>Коэффициент себестоимости: <b style="color:${costMult > 1 ? '#f87171' : '#34d399'};">${Math.round(costMult * 100)}%</b></span>
-            <span>Мощность: <b>${cap > 0 ? fmtNum(cap) + ' ед./мес' : 'Зависит от подрядчика'}</b></span>
+          <div class="muted" style="font-size:0.8rem;">${t('facCurLabel')}</div>
+          <h3 style="font-size:1.35rem; margin:4px 0;">🏭 ${curName}</h3>
+          <p class="muted">${curDesc}</p>
+          <div style="display:flex; gap:18px; margin-top:10px; font-size:0.9rem; flex-wrap:wrap;">
+            <span>${t('facCostMult')} <b style="color:${costMult > 1 ? '#f87171' : '#34d399'};">${Math.round(costMult * 100)}%</b></span>
+            <span>${t('facCap')} <b>${cap > 0 ? t('facUnitsMo', { n: fmtNum(cap) }) : t('facContractorCap')}</b></span>
           </div>
         </div>
         <div>${nextBtnHtml}</div>
@@ -449,32 +498,32 @@ window.DevCorpUI = (function () {
 
       ${st.factoryLevel > 0 ? `
         <div class="panel-card">
-          <h3>⚙️ Конвейерные линии и модернизация</h3>
+          <h3>${t('facLinesTitle')}</h3>
           <div class="conveyor-anim" style="margin-bottom:12px;"></div>
           ${activeQueue.length > 0 ? `
-            <p style="font-size:0.85rem; margin-bottom:10px;">Сейчас в сборке:</p>
-            ${activeQueue.map(p => `<div style="margin-bottom:6px;">• <b>${p.name}</b> — осталось собрать <b>${fmtNum(p.pendingFactoryUnits)} шт.</b></div>`).join('')}
-          ` : `<p class="muted">Линии готовы к запуску новой партии любого устройства.</p>`}
+            <p style="font-size:0.85rem; margin-bottom:10px;">${t('facQueueTitle')}</p>
+            ${activeQueue.map(p => `<div style="margin-bottom:6px;">${t('facQueueItem', { name: p.name, n: fmtNum(p.pendingFactoryUnits) })}</div>`).join('')}
+          ` : `<p class="muted">${t('facReadyHint')}</p>`}
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
             <button class="btn btn-sm ${st.factoryUpgrades.speed ? 'btn-success' : 'btn-secondary'}" ${st.factoryUpgrades.speed ? 'disabled' : ''} onclick="window.DevCorpUI.buyFUpgrade('speed')">
-              ${st.factoryUpgrades.speed ? '✓ Скорость +35%' : '⚡ Ускорить конвейеры ($50,000)'}
+              ${st.factoryUpgrades.speed ? t('facUpgSpeedOn') : t('facUpgSpeedOff')}
             </button>
             <button class="btn btn-sm ${st.factoryUpgrades.qc ? 'btn-success' : 'btn-secondary'}" ${st.factoryUpgrades.qc ? 'disabled' : ''} onclick="window.DevCorpUI.buyFUpgrade('qc')">
-              ${st.factoryUpgrades.qc ? '✓ Робот-ОТК (+0.55 к оценке)' : '🔍 Система контроля ОТК ($62,000)'}
+              ${st.factoryUpgrades.qc ? t('facUpgQcOn') : t('facUpgQcOff')}
             </button>
             <button class="btn btn-sm ${st.factoryUpgrades.eco ? 'btn-success' : 'btn-secondary'}" ${st.factoryUpgrades.eco ? 'disabled' : ''} onclick="window.DevCorpUI.buyFUpgrade('eco')">
-              ${st.factoryUpgrades.eco ? '✓ Эко-панели (-35% содержание)' : '☀️ Солнечная энергия ($40,000)'}
+              ${st.factoryUpgrades.eco ? t('facUpgEcoOn') : t('facUpgEcoOff')}
             </button>
           </div>
         </div>
 
         <div class="panel-card">
-          <h3>🤝 B2B-контракты и Госзаказы</h3>
+          <h3>${t('facB2bTitle')}</h3>
           ${st.activeB2B ? `
             <div style="background:var(--bg-elevated); padding:12px; border-radius:10px; border:1px solid var(--primary); margin-bottom:10px;">
-              <div style="font-weight:700;">Выполняется: ${st.activeB2B.title}</div>
+              <div style="font-weight:700;">${t('facB2bActive', { title: st.activeB2B.title })}</div>
               <div class="muted" style="font-size:0.82rem; margin:4px 0;">
-                Прогресс: <b>${fmtNum(st.activeB2B.produced)} / ${fmtNum(st.activeB2B.qty)} шт.</b> · Осталось <b>${st.activeB2B.weeksLeft} нед.</b> · Награда: <b style="color:#34d399;">${fmtMoney(st.activeB2B.payout)}</b>
+                ${t('facB2bProg', { cur: fmtNum(st.activeB2B.produced), qty: fmtNum(st.activeB2B.qty), w: st.activeB2B.weeksLeft, pay: fmtMoney(st.activeB2B.payout) })}
               </div>
               <div class="progress-track"><div class="progress-fill green" style="width:${Math.round((st.activeB2B.produced / st.activeB2B.qty) * 100)}%"></div></div>
             </div>
@@ -484,25 +533,25 @@ window.DevCorpUI = (function () {
               ${st.b2bOffers.map(o => `
                 <div style="background:var(--bg-elevated); padding:10px 12px; border-radius:10px; border:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
                   <div style="font-weight:700; font-size:0.88rem;">${o.title}</div>
-                  <div class="muted" style="font-size:0.78rem;">Объём: ${fmtNum(o.qty)} шт. · Срок: ${o.weeksLeft} нед.</div>
-                  <div style="color:#34d399; font-weight:700;">Выплата: ${fmtMoney(o.payout)}</div>
-                  <button class="btn btn-sm btn-primary" ${st.activeB2B ? 'disabled' : ''} onclick="window.DevCorpUI.acceptB2B('${o.id}')">Принять заказ</button>
+                  <div class="muted" style="font-size:0.78rem;">${t('facB2bVol', { qty: fmtNum(o.qty), w: o.weeksLeft })}</div>
+                  <div style="color:#34d399; font-weight:700;">${t('facB2bPay', { pay: fmtMoney(o.payout) })}</div>
+                  <button class="btn btn-sm btn-primary" ${st.activeB2B ? 'disabled' : ''} onclick="window.DevCorpUI.acceptB2B('${o.id}')">${t('facB2bAccept')}</button>
                 </div>
               `).join('')}
             </div>
-          ` : `<p class="muted">Новые B2B-заказы от корпораций и государства появляются по мере работы завода.</p>`}
+          ` : `<p class="muted">${t('facB2bEmpty')}</p>`}
         </div>
       ` : ''}
 
       <div class="factory-tiers">
         ${DATA.FACTORY_LEVELS.map(f => `
           <div class="factory-tier-card ${st.factoryLevel === f.level ? 'active' : ''}">
-            <div style="font-weight:700;">Уровень ${f.level}: ${f.name}</div>
-            <div class="muted" style="font-size:0.8rem;">${f.desc}</div>
+            <div style="font-weight:700;">${t('facTierTitle', { lvl: f.level, name: td('FACTORY_LEVELS', f.level, 'name', f.name) })}</div>
+            <div class="muted" style="font-size:0.8rem;">${td('FACTORY_LEVELS', f.level, 'desc', f.desc)}</div>
             <div style="font-size:0.82rem; margin-top:auto; padding-top:8px; border-top:1px solid var(--border);">
-              <div>Себестоимость: <b>${Math.round(f.costMultiplier * 100)}%</b></div>
-              <div>Мощность: <b>${f.capacityPerMonth ? fmtNum(f.capacityPerMonth) + '/мес' : 'Подрядчик'}</b></div>
-              <div>Содержание: <b>${fmtMoney(f.upkeepPerMonth)}/мес</b></div>
+              <div>${t('facTierCost')} <b>${Math.round(f.costMultiplier * 100)}%</b></div>
+              <div>${t('facTierCap')} <b>${f.capacityPerMonth ? fmtNum(f.capacityPerMonth) : t('facContractorShort')}</b></div>
+              <div>${t('facTierUpkeep')} <b>${fmtMoney(f.upkeepPerMonth)}</b></div>
             </div>
           </div>
         `).join('')}
@@ -515,7 +564,7 @@ window.DevCorpUI = (function () {
         const res = window.DevCorpSim.buildOrUpgradeFactory();
         if (res.ok) {
           window.DevCorpAudio?.release();
-          showToast('Производство успешно расширено!', 'positive');
+          showToast('OK!', 'positive');
           renderFactoryTab();
           renderHUD();
         } else {
@@ -552,56 +601,58 @@ window.DevCorpUI = (function () {
 
     container.innerHTML = `
       <div class="panel-card">
-        <h3>💵 Финансовая сводка и Фондовая биржа (IPO)</h3>
+        <h3>${t('finSummaryTitle')}</h3>
         <div class="product-stats-row" style="margin-bottom:14px;">
-          <div><span class="muted">Всего выручка</span><b style="color:#34d399;">${fmtMoney(st.totalRevenue)}</b></div>
-          <div><span class="muted">Продано ед.</span><b>${fmtNum(st.totalUnitsSold)}</b></div>
-          <div><span class="muted">Оценка компании</span><b style="color:#60a5fa;">${fmtMoney(myVal)}</b></div>
+          <div><span class="muted">${t('finTotalRev')}</span><b style="color:#34d399;">${fmtMoney(st.totalRevenue)}</b></div>
+          <div><span class="muted">${t('finTotalSold')}</span><b>${fmtNum(st.totalUnitsSold)}</b></div>
+          <div><span class="muted">${t('finValuation')}</span><b style="color:#60a5fa;">${fmtMoney(myVal)}</b></div>
         </div>
 
         <div style="background:var(--bg-elevated); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
           ${st.ipo && st.ipo.isPublic ? `
             <div>
-              <div style="font-weight:700; color:#34d399;">📈 Торгуется на бирже (IPO пройдено)</div>
-              <div class="muted" style="font-size:0.8rem;">Цена акции: <b>$${st.ipo.sharePrice}</b> · Продано акций: ${st.ipo.sharesSoldPct}%</div>
+              <div style="font-weight:700; color:#34d399;">${t('finIpoDone')}</div>
+              <div class="muted" style="font-size:0.8rem;">${t('finIpoShare', { p: st.ipo.sharePrice, pct: st.ipo.sharesSoldPct })}</div>
             </div>
           ` : `
             <div>
-              <div style="font-weight:700;">🏛️ Выход на IPO</div>
-              <div class="muted" style="font-size:0.8rem;">Привлеките инвестиции, продав 25% акций (нужна оценка от $180,000)</div>
+              <div style="font-weight:700;">${t('finIpoTitle')}</div>
+              <div class="muted" style="font-size:0.8rem;">${t('finIpoDesc')}</div>
             </div>
             <button class="btn btn-sm btn-accent" ${myVal < 180000 ? 'disabled' : ''} onclick="window.DevCorpUI.doIPO()">
-              Выйти на IPO (+${fmtMoney(Math.round(myVal * 0.25))})
+              ${t('finIpoBtn', { amt: fmtMoney(Math.round(myVal * 0.25)) })}
             </button>
           `}
         </div>
 
-        <table class="finance-table">
-          <thead>
-            <tr><th>Месяц</th><th>Доход</th><th>Расход</th><th>Прибыль</th><th>Баланс</th></tr>
-          </thead>
-          <tbody>
-            ${rows || '<tr><td colspan="5" class="muted">Отчёты появятся в конце первого месяца.</td></tr>'}
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="finance-table">
+            <thead>
+              <tr><th>${t('finColMonth')}</th><th>${t('finColInc')}</th><th>${t('finColExp')}</th><th>${t('finColProfit')}</th><th>${t('finColBal')}</th></tr>
+            </thead>
+            <tbody>
+              ${rows || `<tr><td colspan="5" class="muted">${t('finNoHistory')}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div class="panel-card">
-        <h3>🏆 Рынок и поглощение конкурентов</h3>
+        <h3>${t('finRivalsTitle')}</h3>
         ${ranking.map((c, idx) => {
           const shareCost = !c.isPlayer && !c.acquired ? Math.round(c.valuation * 0.25) : 0;
           return `
             <div class="competitor-row ${c.isPlayer ? 'is-player' : ''}">
               <div>
                 <b>#${idx + 1} ${c.icon} ${c.name}</b>
-                ${c.isPlayer ? '<span style="font-size:0.74rem; color:#93c5fd;"> (Вы)</span>' : ''}
-                ${!c.isPlayer && c.acquired ? '<span style="font-size:0.74rem; color:#34d399;"> (Поглощена ✓)</span>' : ''}
-                ${!c.isPlayer && !c.acquired && c.ownedPct > 0 ? `<span style="font-size:0.74rem; color:#fbbf24;"> (Ваша доля: ${c.ownedPct}%)</span>` : ''}
+                ${c.isPlayer ? `<span style="font-size:0.74rem; color:#93c5fd;"> ${t('finYou')}</span>` : ''}
+                ${!c.isPlayer && c.acquired ? `<span style="font-size:0.74rem; color:#34d399;"> ${t('finAcquired')}</span>` : ''}
+                ${!c.isPlayer && !c.acquired && c.ownedPct > 0 ? `<span style="font-size:0.74rem; color:#fbbf24;"> ${t('finShareOwned', { pct: c.ownedPct })}</span>` : ''}
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
                 <span style="font-weight:700;">${c.acquired ? '—' : fmtMoney(c.valuation)}</span>
                 ${!c.isPlayer && !c.acquired ? `
-                  <button class="btn btn-sm btn-secondary" ${st.money < shareCost ? 'disabled' : ''} onclick="window.DevCorpUI.buyRival('${c.id}')" title="Купить 25% акций. При 100% компания перейдёт вам!">
+                  <button class="btn btn-sm btn-secondary" ${st.money < shareCost ? 'disabled' : ''} onclick="window.DevCorpUI.buyRival('${c.id}')" title="${t('finBuyShareTitle')}">
                     +25% (${fmtMoney(shareCost)})
                   </button>
                 ` : ''}
@@ -622,79 +673,25 @@ window.DevCorpUI = (function () {
     else if (currentTab === 'finance') renderFinanceTab();
   }
 
-  // Генератор SVG превью устройства для конструктора продукта
-  function buildDeviceSvg(typeId, color) {
-    if (typeId === 'app_simple' || typeId === 'app_pro') {
-      return `<svg width="110" height="140" viewBox="0 0 110 140">
-        <rect x="15" y="10" width="80" height="120" rx="14" fill="#1e293b" stroke="${color}" stroke-width="3"/>
-        <rect x="25" y="26" width="60" height="36" rx="8" fill="${color}" opacity="0.85"/>
-        <circle cx="55" cy="44" r="10" fill="#fff" opacity="0.9"/>
-        <rect x="25" y="72" width="26" height="22" rx="5" fill="#334155"/>
-        <rect x="59" y="72" width="26" height="22" rx="5" fill="#334155"/>
-        <rect x="25" y="102" width="60" height="12" rx="4" fill="#3b82f6" opacity="0.6"/>
-      </svg>`;
-    }
-    if (typeId === 'laptop' || typeId === 'workstation') {
-      return `<svg width="160" height="120" viewBox="0 0 160 120">
-        <rect x="24" y="16" width="112" height="68" rx="6" fill="#0f172a" stroke="${color}" stroke-width="3"/>
-        <rect x="31" y="23" width="98" height="54" rx="2" fill="#1e3a8a"/>
-        <circle cx="80" cy="50" r="12" fill="${color}" opacity="0.8"/>
-        <polygon points="10,88 150,88 142,102 18,102" fill="#475569"/>
-      </svg>`;
-    }
-    if (typeId === 'smart_tv') {
-      return `<svg width="170" height="120" viewBox="0 0 170 120">
-        <rect x="12" y="14" width="146" height="82" rx="5" fill="#090d16" stroke="${color}" stroke-width="3"/>
-        <rect x="18" y="20" width="134" height="70" fill="url(#tvgrad)"/>
-        <defs><linearGradient id="tvgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${color}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs>
-        <rect x="75" y="96" width="20" height="10" fill="#475569"/>
-        <rect x="50" y="106" width="70" height="5" rx="2" fill="#64748b"/>
-      </svg>`;
-    }
-    if (typeId === 'smartwatch') {
-      return `<svg width="110" height="140" viewBox="0 0 110 140">
-        <rect x="38" y="8" width="34" height="30" rx="5" fill="#334155"/>
-        <rect x="38" y="102" width="34" height="30" rx="5" fill="#334155"/>
-        <rect x="24" y="34" width="62" height="72" rx="18" fill="#0f172a" stroke="${color}" stroke-width="3.5"/>
-        <circle cx="55" cy="70" r="18" fill="none" stroke="${color}" stroke-width="3"/>
-        <line x1="55" y1="70" x2="55" y2="57" stroke="#fff" stroke-width="2.5"/>
-        <line x1="55" y1="70" x2="66" y2="70" stroke="#38bdf8" stroke-width="2"/>
-      </svg>`;
-    }
-    if (typeId === 'tablet') {
-      return `<svg width="140" height="140" viewBox="0 0 140 140">
-        <rect x="20" y="12" width="100" height="116" rx="10" fill="#0f172a" stroke="${color}" stroke-width="3.5"/>
-        <rect x="28" y="22" width="84" height="94" rx="4" fill="#1e293b"/>
-        <circle cx="70" cy="68" r="18" fill="${color}" opacity="0.75"/>
-      </svg>`;
-    }
-    // Смартфон / Кнопочный / Прочие гаджеты
-    return `<svg width="110" height="140" viewBox="0 0 110 140">
-      <rect x="26" y="10" width="58" height="120" rx="11" fill="#0f172a" stroke="${color}" stroke-width="3.5"/>
-      <rect x="32" y="20" width="46" height="${typeId === 'phone_basic' ? '44' : '96'}" rx="5" fill="#1e293b"/>
-      <circle cx="55" cy="52" r="11" fill="${color}" opacity="0.8"/>
-      ${typeId === 'phone_basic' ? '<rect x="34" y="72" width="42" height="44" rx="4" fill="#334155"/>' : ''}
-    </svg>`;
-  }
-
   function openProductCreator(sequelProd = null) {
     const st = window.DevCorpSim.getState();
     if (!st) return;
     if (st.activeProject) {
-      showToast('Сначала завершите текущий проект в разработке!', 'warning');
+      showToast(t('toastBusy'), 'warning');
       return;
     }
 
     const unlockedTypes = Object.values(DATA.PRODUCT_TYPES).filter(pt => {
-      const tech = DATA.TECH_TREE.find(t => t.unlocksProduct === pt.id);
+      const tech = DATA.TECH_TREE.find(t2 => t2.unlocksProduct === pt.id);
       return !tech || window.DevCorpSim.hasTech(tech.id);
     });
 
     const firstType = sequelProd ? DATA.PRODUCT_TYPES[sequelProd.typeId] : (unlockedTypes[0] || DATA.PRODUCT_TYPES.app_simple);
     const nextGen = sequelProd ? ((sequelProd.generation || 1) + 1) : 1;
+    const defSegLabel = td('SEGMENTS', firstType.segments[0], 'name', firstType.segments[0]);
     const baseName = sequelProd
       ? sequelProd.name.replace(/\s+\d+$/, '').replace(/\s+(Lite|Pro|Ultra)$/i, '')
-      : `${st.company.name} ${firstType.segments[0]}`;
+      : `${st.company.name} ${defSegLabel}`;
 
     creatorDraft = {
       typeId: firstType.id,
@@ -744,16 +741,17 @@ window.DevCorpUI = (function () {
     const profitPerUnit = creatorDraft.retailPrice - unitCost;
 
     const allCatsHtml = Object.values(DATA.PRODUCT_TYPES).map(pt => {
-      const tech = DATA.TECH_TREE.find(t => t.unlocksProduct === pt.id);
+      const tech = DATA.TECH_TREE.find(t2 => t2.unlocksProduct === pt.id);
       const unlocked = !tech || window.DevCorpSim.hasTech(tech.id);
       const active = creatorDraft.typeId === pt.id;
       const disabledSwitch = creatorDraft.isSequel && !active;
+      const ptName = td('PRODUCT_TYPES', pt.id, 'name', pt.name);
       return `
         <button class="cat-btn ${active ? 'active' : ''} ${unlocked && !disabledSwitch ? '' : 'locked'}"
-          ${unlocked && !disabledSwitch ? `onclick="window.DevCorpUI.selectCreatorType('${pt.id}')"` : `title="${disabledSwitch ? 'Категория закреплена за сиквелом' : 'Откройте в исследованиях: ' + (tech ? tech.name : '')}"`}>
+          ${unlocked && !disabledSwitch ? `onclick="window.DevCorpUI.selectCreatorType('${pt.id}')"` : ''}>
           <div style="font-size:1.25rem;">${pt.icon}</div>
-          <div>${pt.name}</div>
-          ${!unlocked ? '<div style="font-size:0.68rem; color:#f87171;">🔒 Исследовать</div>' : ''}
+          <div>${ptName}</div>
+          ${!unlocked ? `<div style="font-size:0.68rem; color:#f87171;">${t('crLockHint')}</div>` : ''}
         </button>
       `;
     }).join('');
@@ -767,9 +765,9 @@ window.DevCorpUI = (function () {
           <select class="select" onchange="window.DevCorpUI.setCreatorComp('${slot}', this.value)">
             ${allOpts.map(o => {
               const unlocked = window.DevCorpSim.isItemUnlocked(o);
-              const lockNote = unlocked ? '' : `🔒 (Исследовать${o.minYear > st.date.year ? ' с ' + o.minYear + ' г.' : ''})`;
+              const lockNote = unlocked ? '' : `🔒${o.minYear > st.date.year ? ' (' + o.minYear + '+)' : ''}`;
               return `<option value="${o.id}" ${creatorDraft.components[slot] === o.id ? 'selected' : ''} ${unlocked ? '' : 'disabled'}>
-                ${o.name} (${o.cost > 0 ? '+' + fmtMoney(o.cost) : 'баз.'}) ${lockNote}
+                ${td('COMPONENTS', o.id, 'name', o.name)} (${o.cost > 0 ? '+' + fmtMoney(o.cost) : 'base'}) ${lockNote}
               </option>`;
             }).join('')}
           </select>
@@ -779,46 +777,46 @@ window.DevCorpUI = (function () {
 
     openModal(`
       <div class="modal-header">
-        <h2>${creatorDraft.isSequel ? `🧬 Новое поколение #${creatorDraft.generation}` : '✨ Конструктор нового продукта'}</h2>
+        <h2>${creatorDraft.isSequel ? t('crTitleSeq', { g: creatorDraft.generation }) : t('crTitleNew')}</h2>
         <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
       </div>
 
       <div class="form-group">
-        <label>1. Категория техники или софта</label>
+        <label>${t('crCatLabel')}</label>
         <div class="cat-grid">${allCatsHtml}</div>
       </div>
 
       <div class="creator-grid">
         <div>
           <div class="form-group">
-            <label>Название продукта</label>
+            <label>${t('crNameLabel')}</label>
             <input class="input" id="cr-name" value="${creatorDraft.name}" oninput="window.DevCorpUI.setCreatorField('name', this.value)" />
           </div>
 
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
             <div class="form-group">
-              <label>Класс линейки</label>
+              <label>${t('crTierLabel')}</label>
               <select class="select" onchange="window.DevCorpUI.setCreatorTier(this.value)">
-                ${Object.values(DATA.PRODUCT_TIERS).map(t => `<option value="${t.id}" ${creatorDraft.tierId === t.id ? 'selected' : ''}>${t.name} (${t.desc.split('.')[0]})</option>`).join('')}
+                ${Object.values(DATA.PRODUCT_TIERS).map(tr => `<option value="${tr.id}" ${creatorDraft.tierId === tr.id ? 'selected' : ''}>${tr.name}</option>`).join('')}
               </select>
             </div>
             <div class="form-group">
-              <label>Сегмент</label>
+              <label>${t('crSegLabel')}</label>
               <select class="select" onchange="window.DevCorpUI.setCreatorField('segment', this.value)">
-                ${pType.segments.map(s => `<option value="${s}" ${creatorDraft.segment === s ? 'selected' : ''}>${s}</option>`).join('')}
+                ${pType.segments.map(s => `<option value="${s}" ${creatorDraft.segment === s ? 'selected' : ''}>${td('SEGMENTS', s, 'name', s)}</option>`).join('')}
               </select>
             </div>
           </div>
 
-          ${compSelect('cpu', 'Процессор (CPU) — только изученные')}
-          ${compSelect('display', 'Экран / Матрица')}
-          ${compSelect('battery', 'Батарея / Питание')}
-          ${compSelect('body', 'Корпус и материалы')}
-          ${compSelect('software_stack', 'Программная платформа')}
+          ${compSelect('cpu', t('crCpu'))}
+          ${compSelect('display', t('crDisp'))}
+          ${compSelect('battery', t('crBat'))}
+          ${compSelect('body', t('crBody'))}
+          ${compSelect('software_stack', t('crSw'))}
 
           <div class="form-group">
-            <label>Розничная цена: <b id="cr-price-val" style="color:#34d399;">${fmtMoney(creatorDraft.retailPrice)}</b>
-              ${!pType.isSoftware ? `<span id="cr-margin-val">(Маржа: <b style="color:${profitPerUnit > 0 ? '#34d399' : '#f87171'};">${fmtMoney(profitPerUnit)}/шт</b>)</span>` : ''}
+            <label>${t('crPriceLabel')} <b id="cr-price-val" style="color:#34d399;">${fmtMoney(creatorDraft.retailPrice)}</b>
+              ${!pType.isSoftware ? `<span id="cr-margin-val">(${t('crMargin')} <b style="color:${profitPerUnit > 0 ? '#34d399' : '#f87171'};">${fmtMoney(profitPerUnit)}</b>)</span>` : ''}
             </label>
             <div class="slider-row">
               <input type="range" min="${pType.isSoftware ? 1 : Math.max(15, Math.round(unitCost * 0.8))}" max="${Math.round(pType.maxPrice * tier.priceMult)}" value="${creatorDraft.retailPrice}"
@@ -828,8 +826,8 @@ window.DevCorpUI = (function () {
 
           ${!pType.isSoftware ? `
             <div class="form-group">
-              <label>Начальная партия выпуска: <b id="cr-batch-val">${fmtNum(creatorDraft.batchSize)} шт.</b>
-                (${st.factoryLevel === 0 ? 'Контрактник +45%' : 'Свой завод!'})
+              <label>${t('crBatchLabel')} <b id="cr-batch-val">${fmtNum(creatorDraft.batchSize)}</b>
+                (${st.factoryLevel === 0 ? t('crContractorTag') : t('crFactoryTag')})
               </label>
               <div class="slider-row">
                 <input type="range" min="500" max="50000" step="500" value="${creatorDraft.batchSize}"
@@ -839,36 +837,36 @@ window.DevCorpUI = (function () {
           ` : ''}
 
           <div class="form-group">
-            <label>Маркетинговая кампания</label>
+            <label>${t('crMktLabel')}</label>
             <select class="select" onchange="window.DevCorpUI.setCreatorField('marketingId', this.value)">
-              ${DATA.MARKETING_CAMPAIGNS.map(m => `<option value="${m.id}" ${creatorDraft.marketingId === m.id ? 'selected' : ''}>${m.name} (${fmtMoney(m.cost)}) — ${m.desc}</option>`).join('')}
+              ${DATA.MARKETING_CAMPAIGNS.map(m => `<option value="${m.id}" ${creatorDraft.marketingId === m.id ? 'selected' : ''}>${td('MARKETING_CAMPAIGNS', m.id, 'name', m.name)} (${fmtMoney(m.cost)}) — ${td('MARKETING_CAMPAIGNS', m.id, 'desc', m.desc)}</option>`).join('')}
             </select>
           </div>
         </div>
 
         <div class="device-preview-box">
           <div style="font-weight:700; width:100%; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span>🎨 Студия: ${pType.icon} <span id="cr-preview-title">${creatorDraft.name}</span></span>
-            <label class="btn btn-sm btn-secondary" style="cursor:pointer; margin:0;" title="Загрузить свой PNG или SVG логотип на корпус">
-              🖼️ Свой лого
+            <span>${t('crStudioLabel')} ${pType.icon} <span id="cr-preview-title">${creatorDraft.name}</span></span>
+            <label class="btn btn-sm btn-secondary" style="cursor:pointer; margin:0;">
+              ${t('crMyLogo')}
               <input type="file" accept=".png,.svg,image/png,image/svg+xml" id="cr-logo-upload" class="hidden" />
             </label>
           </div>
           <div id="cr-design-studio" class="designer-wrap"></div>
-          <div class="picker-row" style="align-items:center;" title="Цвет корпуса / акцента">
+          <div class="picker-row" style="align-items:center;">
             ${DATA.BRAND_COLORS.slice(0, 6).map(col => `<div class="color-dot ${creatorDraft.deviceColor === col ? 'active' : ''}" style="background:${col};" onclick="window.DevCorpUI.setCreatorField('deviceColor', '${col}')"></div>`).join('')}
-            <button type="button" class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.openCreatorColorPicker()">🎨 Палитра...</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.openCreatorColorPicker()">${t('ngPaletteBtn')}</button>
           </div>
           <div id="cr-summary-box" style="width:100%; background:var(--bg-card); padding:12px; border-radius:10px; font-size:0.84rem; display:flex; flex-direction:column; gap:6px;">
-            ${!pType.isSoftware ? `<div>Себестоимость 1 шт.: <b>${fmtMoney(unitCost)}</b></div>` : '<div>Тип: <b>Цифровой продукт (без склада)</b></div>'}
-            <div>Маркетинг: <b>${fmtMoney(marketing.cost)}</b></div>
-            ${!pType.isSoftware ? `<div>Партия (${fmtNum(creatorDraft.batchSize)} шт.): <b>${fmtMoney(prodUpfront)}</b></div>` : ''}
+            ${!pType.isSoftware ? `<div>${t('crUnitCost')} <b>${fmtMoney(unitCost)}</b></div>` : `<div><b>${t('crDigitalType')}</b></div>`}
+            <div>${t('crMktCost')} <b>${fmtMoney(marketing.cost)}</b></div>
+            ${!pType.isSoftware ? `<div>${t('crBatchCost', { n: fmtNum(creatorDraft.batchSize) })} <b>${fmtMoney(prodUpfront)}</b></div>` : ''}
             <div style="border-top:1px solid var(--border); padding-top:6px; font-size:0.95rem;">
-              Итого к запуску: <b style="color:${st.money >= totalUpfront ? '#34d399' : '#f87171'};">${fmtMoney(totalUpfront)}</b>
+              ${t('crTotalCost')} <b style="color:${st.money >= totalUpfront ? '#34d399' : '#f87171'};">${fmtMoney(totalUpfront)}</b>
             </div>
           </div>
           <button id="cr-launch-btn" class="btn btn-primary" style="width:100%;" ${st.money < totalUpfront ? 'disabled' : ''} onclick="window.DevCorpUI.launchCreatorProject()">
-            🚀 Начать разработку!
+            ${t('crLaunchBtn')}
           </button>
         </div>
       </div>
@@ -884,7 +882,7 @@ window.DevCorpUI = (function () {
           if (creatorDraft.design) creatorDraft.design.customLogoDataUrl = dataUrl;
           renderHUD();
           renderCreatorModal();
-          showToast('Собственный логотип загружен на корпус!', 'positive');
+          showToast('OK!', 'positive');
         });
       });
     }
@@ -904,27 +902,27 @@ window.DevCorpUI = (function () {
 
     openModal(`
       <div class="modal-header">
-        <h2>🚀 Основание компании — DevCorp Tycoon</h2>
+        <h2>${t('ngTitle')}</h2>
         ${canCancel ? `<button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>` : ''}
       </div>
-      <p class="muted" style="margin-bottom:16px;">Создайте свою корпорацию, исследуйте технологии по эпохам и победите сильных конкурентов!</p>
+      <p class="muted" style="margin-bottom:16px;">${t('ngDesc')}</p>
 
       <div class="form-group">
-        <label>Название вашей компании</label>
+        <label>${t('ngCompLabel')}</label>
         <input class="input" id="ng-company" value="DevCorp" maxlength="24" />
       </div>
 
       <div class="form-group">
-        <label>Имя основателя (CEO)</label>
-        <input class="input" id="ng-ceo" value="Алекс" maxlength="20" />
+        <label>${t('ngCeoLabel')}</label>
+        <input class="input" id="ng-ceo" value="Alex" maxlength="20" />
       </div>
 
       <div class="form-group">
-        <label>Логотип бренда (иконка или свой PNG / SVG файл)</label>
+        <label>${t('ngLogoLabel')}</label>
         <div class="picker-row" id="ng-logos" style="align-items:center;">
           ${DATA.COMPANY_LOGOS.map((l, i) => `<div class="picker-chip ${i === 0 ? 'active' : ''}" data-logo="${l.icon}">${l.icon}</div>`).join('')}
           <label class="btn btn-sm btn-secondary" style="cursor:pointer; margin:0;">
-            🖼️ Загрузить PNG/SVG
+            ${t('ngUploadLogo')}
             <input type="file" accept=".png,.svg,image/png,image/svg+xml" id="ng-logo-file" class="hidden" />
           </label>
           <span id="ng-custom-logo-preview"></span>
@@ -932,24 +930,24 @@ window.DevCorpUI = (function () {
       </div>
 
       <div class="form-group">
-        <label>Фирменный цвет</label>
+        <label>${t('ngColorLabel')}</label>
         <div class="picker-row" id="ng-colors" style="align-items:center;">
           ${DATA.BRAND_COLORS.map((c, i) => `<div class="color-dot ${i === 0 ? 'active' : ''}" style="background:${c};" data-color="${c}"></div>`).join('')}
-          <button type="button" class="btn btn-sm btn-secondary" id="ng-open-cp">🎨 Палитра...</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="ng-open-cp">${t('ngPaletteBtn')}</button>
           <span id="ng-color-badge" style="width:24px;height:24px;border-radius:6px;background:${selectedColor};border:1px solid #fff;"></span>
         </div>
       </div>
 
       <div class="form-group">
-        <label>Стартовые условия</label>
+        <label>${t('ngDiffLabel')}</label>
         <select class="select" id="ng-diff">
-          ${Object.values(DATA.DIFFICULTIES).map(d => `<option value="${d.id}">${d.name} — ${d.desc}</option>`).join('')}
+          ${Object.values(DATA.DIFFICULTIES).map(d => `<option value="${d.id}">${td('DIFFICULTIES', d.id, 'name', d.name)} — ${td('DIFFICULTIES', d.id, 'desc', d.desc)}</option>`).join('')}
         </select>
       </div>
 
       <div style="display:flex; gap:10px; margin-top:18px;">
-        <button class="btn btn-primary" style="flex:1;" id="ng-start-btn">🏢 Основать компанию</button>
-        ${hasSave && !canCancel ? `<button class="btn btn-success" id="ng-continue-btn">▶ Продолжить сохранение</button>` : ''}
+        <button class="btn btn-primary" style="flex:1;" id="ng-start-btn">${t('ngStartBtn')}</button>
+        ${hasSave && !canCancel ? `<button class="btn btn-success" id="ng-continue-btn">${t('ngContBtn')}</button>` : ''}
       </div>
     `, 'narrow');
 
@@ -1004,6 +1002,7 @@ window.DevCorpUI = (function () {
         color: selectedColor,
         difficultyId: selectedDiff
       });
+      invalidateCache();
       closeModal();
       hideMainMenu();
       renderHUD();
@@ -1014,6 +1013,7 @@ window.DevCorpUI = (function () {
     if (contBtn) {
       contBtn.addEventListener('click', () => {
         window.DevCorpSim.loadGame();
+        invalidateCache();
         closeModal();
         hideMainMenu();
         renderHUD();
@@ -1030,9 +1030,13 @@ window.DevCorpUI = (function () {
       contBtn.classList.toggle('hidden', !hasSave);
       if (hasSave && window.DevCorpSim.getState()) {
         const st = window.DevCorpSim.getState();
-        contBtn.textContent = `▶ Продолжить (${st.company.name} · ${st.date.year} г.)`;
+        contBtn.textContent = t('btnContinueFmt', { name: st.company.name, year: st.date.year });
       }
     }
+    const curLang = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
+    document.querySelectorAll('#menu-lang-pills .lang-pill').forEach(b => {
+      b.classList.toggle('active', b.dataset.lang === curLang);
+    });
     if (menu) menu.classList.remove('hidden');
   }
 
@@ -1044,19 +1048,17 @@ window.DevCorpUI = (function () {
   function openAboutModal() {
     openModal(`
       <div class="modal-header">
-        <h2>💎 Об игре</h2>
+        <h2>${t('btnAbout')}</h2>
         <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
       </div>
       <div class="about-box">
         <img src="assets/lymo-logo.png" alt="Lymo" class="about-lymo-logo" />
-        <div class="about-title">Создано Lymo</div>
-        <div class="about-love">с любовью ❤️</div>
-        <p class="muted" style="max-width:340px; margin-top:4px;">
-          DevCorp Tycoon — симулятор создания IT-империи, гаджетов и собственных заводов.
-        </p>
+        <div class="about-title">${t('createdBy')}</div>
+        <div class="about-love">${t('withLove')}</div>
+        <p class="muted" style="max-width:340px; margin-top:4px;">${t('aboutDesc')}</p>
         <a href="https://lymo.pages.dev" target="_blank" rel="noopener noreferrer"
           class="btn btn-primary" style="width:100%; margin-top:12px; text-decoration:none;">
-          🌐 Перейти на сайт Lymo (lymo.pages.dev)
+          ${t('visitLymo')}
         </a>
       </div>
     `, 'narrow');
@@ -1068,49 +1070,67 @@ window.DevCorpUI = (function () {
     const musOn = window.DevCorpAudio ? window.DevCorpAudio.isMusicEnabled() : true;
     const tracks = window.DevCorpAudio ? window.DevCorpAudio.getTracks() : [];
     const curTrack = window.DevCorpAudio ? window.DevCorpAudio.getCurrentTrack() : null;
+    const curLang = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
+    const langs = window.DevCorpI18n ? window.DevCorpI18n.LANGS : [];
+    const trackNames = t('tracks');
 
     openModal(`
       <div class="modal-header">
-        <h2>⚙️ Настройки и оптимизация</h2>
+        <h2>${t('setTitle')}</h2>
         <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
       </div>
       <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="panel-card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
+          <div>
+            <div style="font-weight:700;">${t('setLangTitle')}</div>
+            <div class="muted" style="font-size:0.78rem;">${t('setLangDesc')}</div>
+          </div>
+          <select class="select" id="set-lang-sel">
+            ${langs.map(l => `<option value="${l.code}" ${curLang === l.code ? 'selected' : ''}>${l.name} (${l.short})</option>`).join('')}
+          </select>
+        </div>
+
         <div class="panel-card" style="padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
           <div>
-            <div style="font-weight:700;">⚡ Оптимизация (Экономный режим)</div>
-            <div class="muted" style="font-size:0.78rem;">Вырубает анимации, блюр, частицы и сложную рисовку для слабых ПК и Android</div>
+            <div style="font-weight:700;">${t('setEcoTitle')}</div>
+            <div class="muted" style="font-size:0.78rem;">${t('setEcoDesc')}</div>
           </div>
           <button class="btn btn-sm ${ecoOn ? 'btn-success' : 'btn-secondary'}" id="set-eco-btn">
-            ${ecoOn ? 'ВКЛ' : 'ВЫКЛ'}
+            ${ecoOn ? t('on') : t('off')}
           </button>
         </div>
 
         <div class="panel-card" style="padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
           <div>
-            <div style="font-weight:700;">🔊 Звуковые эффекты</div>
-            <div class="muted" style="font-size:0.78rem;">Звуки кликов, найма, релизов и уведомлений</div>
+            <div style="font-weight:700;">${t('setSfxTitle')}</div>
+            <div class="muted" style="font-size:0.78rem;">${t('setSfxDesc')}</div>
           </div>
           <button class="btn btn-sm ${sfxOn ? 'btn-success' : 'btn-secondary'}" id="set-sfx-btn">
-            ${sfxOn ? 'ВКЛ' : 'ВЫКЛ'}
+            ${sfxOn ? t('on') : t('off')}
           </button>
         </div>
 
         <div class="panel-card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div>
-              <div style="font-weight:700;">🎵 Фоновая музыка</div>
-              <div class="muted" style="font-size:0.78rem;">Приятная процедурная музыка</div>
+              <div style="font-weight:700;">${t('setMusTitle')}</div>
+              <div class="muted" style="font-size:0.78rem;">${t('setMusDesc')}</div>
             </div>
             <button class="btn btn-sm ${musOn ? 'btn-success' : 'btn-secondary'}" id="set-mus-btn">
-              ${musOn ? 'ВКЛ' : 'ВЫКЛ'}
+              ${musOn ? t('on') : t('off')}
             </button>
           </div>
           <select class="select" id="set-track-sel">
-            ${tracks.map((t, i) => `<option value="${i}" ${curTrack && curTrack.id === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}
+            ${tracks.map((tr, i) => `<option value="${i}" ${curTrack && curTrack.id === tr.id ? 'selected' : ''}>${(trackNames && trackNames[tr.id]) || tr.name}</option>`).join('')}
           </select>
         </div>
       </div>
     `, 'narrow');
+
+    document.getElementById('set-lang-sel').addEventListener('change', (e) => {
+      window.DevCorpUI.changeLanguage(e.target.value);
+      openSettingsModal();
+    });
 
     document.getElementById('set-eco-btn').addEventListener('click', () => {
       const next = !document.body.classList.contains('eco-mode');
@@ -1149,25 +1169,28 @@ window.DevCorpUI = (function () {
     const owned = new Set(st.officeItems || []);
     openModal(`
       <div class="modal-header">
-        <h2>🛋️ Магазин обустройства офиса</h2>
+        <h2>${t('shopTitle')}</h2>
         <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
       </div>
-      <p class="muted" style="margin-bottom:14px;">Купленные предметы появляются прямо в вашем офисе и дают постоянные бонусы команде!</p>
+      <p class="muted" style="margin-bottom:14px;">${t('shopDesc')}</p>
       <div class="shop-grid">
         ${DATA.OFFICE_SHOP.map(item => {
           const isOwned = owned.has(item.id);
           const lvlOk = st.officeLevel >= item.minOfficeLevel;
           const reqOff = DATA.OFFICE_LEVELS[item.minOfficeLevel];
+          const iName = td('OFFICE_SHOP', item.id, 'name', item.name);
+          const iDesc = td('OFFICE_SHOP', item.id, 'desc', item.desc);
+          const reqName = td('OFFICE_LEVELS', item.minOfficeLevel, 'name', reqOff.name);
           return `
             <div class="shop-card ${isOwned ? 'owned' : ''}">
               <div style="font-size:1.6rem;">${item.icon}</div>
-              <div style="font-weight:700;">${item.name}</div>
-              <div class="muted" style="font-size:0.8rem; flex:1;">${item.desc}</div>
+              <div style="font-weight:700;">${iName}</div>
+              <div class="muted" style="font-size:0.8rem; flex:1;">${iDesc}</div>
               ${isOwned
-                ? `<span style="color:#34d399; font-weight:700; font-size:0.85rem;">✓ Установлено в офисе</span>`
+                ? `<span style="color:#34d399; font-weight:700; font-size:0.85rem;">${t('shopOwned')}</span>`
                 : !lvlOk
-                  ? `<span style="color:#fbbf24; font-size:0.8rem;">🔒 Нужен офис: ${reqOff.name}</span>`
-                  : `<button class="btn btn-sm btn-primary" ${st.money < item.cost ? 'disabled' : ''} onclick="window.DevCorpUI.buyShopItem('${item.id}')">Купить (${fmtMoney(item.cost)})</button>`}
+                  ? `<span style="color:#fbbf24; font-size:0.8rem;">${t('shopNeedOffice', { name: reqName })}</span>`
+                  : `<button class="btn btn-sm btn-primary" ${st.money < item.cost ? 'disabled' : ''} onclick="window.DevCorpUI.buyShopItem('${item.id}')">${t('shopBuy', { c: fmtMoney(item.cost) })}</button>`}
             </div>
           `;
         }).join('')}
@@ -1183,24 +1206,23 @@ window.DevCorpUI = (function () {
     function renderKeynote() {
       openModal(`
         <div class="modal-header">
-          <h2>🎤 Живая презентация DevConf: ${product.name}</h2>
+          <h2>${t('knTitle', { name: product.name })}</h2>
           <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
         </div>
         <div class="keynote-stage">
-          <div style="font-size:1.1rem; font-weight:700; margin-bottom:6px;">Вы на сцене перед тысячами зрителей и журналистами!</div>
-          <div class="muted">Выберите <b>3 главных акцента</b> презентации, чтобы зажечь зал (${picked.length}/3):</div>
+          <div style="font-size:1.1rem; font-weight:700; margin-bottom:6px;">${t('knStageTitle')}</div>
+          <div class="muted">${t('knStageDesc', { cur: picked.length })}</div>
         </div>
         <div class="keynote-accents">
           ${DATA.KEYNOTE_ACCENTS.map(acc => {
             const active = picked.includes(acc.id);
             return `<button type="button" class="btn ${active ? 'btn-primary' : 'btn-secondary'}" data-kn-id="${acc.id}" ${finished ? 'disabled' : ''}>
-              ${acc.label}
+              ${td('KEYNOTE_ACCENTS', acc.id, 'label', acc.label)}
             </button>`;
           }).join('')}
         </div>
-        <div id="kn-result-box"></div>
         <button class="btn btn-success" style="width:100%;" id="kn-launch-btn" ${picked.length < 3 ? 'disabled' : ''}>
-          🔥 Завершить презентацию и сорвать овации!
+          ${t('knFinishBtn')}
         </button>
       `, 'narrow');
 
@@ -1217,7 +1239,6 @@ window.DevCorpUI = (function () {
       document.getElementById('kn-launch-btn').addEventListener('click', () => {
         if (picked.length < 3 || finished) return;
         finished = true;
-        // Считаем совпадения с сильными сторонами продукта
         let hits = 1;
         if (picked.includes('power') && (product.components?.cpu === 'cpu_pro' || product.components?.cpu === 'cpu_custom')) hits++;
         if (picked.includes('display') && (product.components?.display === 'disp_oled' || product.components?.display === 'disp_microled' || product.isSoftware)) hits++;
@@ -1230,7 +1251,7 @@ window.DevCorpUI = (function () {
         const fansAdd = 350 + hits * 420;
         window.DevCorpSim.applyKeynoteOutcome(product.id, hypeAdd, fansAdd);
         window.DevCorpAudio?.release();
-        showToast(`Овации на DevConf! +${fansAdd} фанатов и +${Math.round(hypeAdd * 100)}% хайпа!`, 'positive');
+        showToast(`+${fansAdd} fans / +${Math.round(hypeAdd * 100)}% hype!`, 'positive');
         closeModal();
         if (onDone) onDone();
       });
@@ -1244,29 +1265,30 @@ window.DevCorpUI = (function () {
     const emp = st?.staff.find(s => s.id === empId);
     if (!emp) return;
     const role = DATA.ROLES[emp.role];
-    const trainCost = 1500 + emp.level * 600;
+    const roleName = td('ROLES', emp.role, 'name', role.name);
+    const trainCost = 1800 + emp.level * 700;
 
     openModal(`
       <div class="modal-header">
         <h2>${role.icon} ${emp.name}</h2>
         <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
       </div>
-      <p class="muted" style="margin-bottom:12px;">${role.name} · ${emp.tier} · Уровень ${emp.level} · Зарплата ${fmtMoney(emp.salary)}/мес</p>
-      ${emp.trait ? `<div class="trait-tag" style="margin-bottom:12px;">✨ ${emp.trait.name}: ${emp.trait.desc}</div>` : ''}
+      <p class="muted" style="margin-bottom:12px;">${roleName} · ${td('EMP_TIERS', emp.tier, 'name', emp.tier)} · ${t('hrLvl', { lvl: emp.level })} · ${t('hrSalaryMo', { s: fmtMoney(emp.salary) })}</p>
+      ${emp.trait ? `<div class="trait-tag" style="margin-bottom:12px;">✨ ${td('TRAITS', emp.trait.id, 'name', emp.trait.name)}: ${td('TRAITS', emp.trait.id, 'desc', emp.trait.desc)}</div>` : ''}
       <div class="panel-card" style="margin-bottom:14px;">
         <div class="skill-mini-grid" style="font-size:0.9rem;">
-          <span>💻 Код: <b>${emp.skills.code}</b></span>
-          <span>🔧 Железо: <b>${emp.skills.hardware}</b></span>
-          <span>🎨 Дизайн: <b>${emp.skills.design}</b></span>
-          <span>📣 Маркетинг: <b>${emp.skills.marketing}</b></span>
+          <span>💻 ${t('hrCode')} <b>${emp.skills.code}</b></span>
+          <span>🔧 ${t('hrHw')} <b>${emp.skills.hardware}</b></span>
+          <span>🎨 ${t('hrDesign')} <b>${emp.skills.design}</b></span>
           <span>🔬 R&D: <b>${emp.skills.research}</b></span>
-          <span>⚡ Энергия: <b>${Math.round(emp.energy)}%</b></span>
+          <span>${t('hrEnergy', { v: Math.round(emp.energy) })}</span>
+          <span>${t('hrMood', { v: Math.round(emp.mood) })}</span>
         </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn btn-primary" onclick="window.DevCorpUI.trainEmp('${emp.id}', true)">🎓 Курсы (${fmtMoney(trainCost)})</button>
-        <button class="btn btn-secondary" onclick="window.DevCorpUI.bonusEmp('${emp.id}', true)">💵 Премия ($1,000)</button>
-        <button class="btn btn-danger" onclick="window.DevCorpUI.fireEmp('${emp.id}', true)">Уволить</button>
+        <button class="btn btn-primary" onclick="window.DevCorpUI.trainEmp('${emp.id}', true)">${t('hrTrain')} (${fmtMoney(trainCost)})</button>
+        <button class="btn btn-secondary" onclick="window.DevCorpUI.bonusEmp('${emp.id}', true)">${t('hrBonus')} ($1,200)</button>
+        <button class="btn btn-danger" onclick="window.DevCorpUI.fireEmp('${emp.id}', true)">${t('hrFire')}</button>
       </div>
     `, 'narrow');
   }
@@ -1276,15 +1298,15 @@ window.DevCorpUI = (function () {
     const scoreCls = product.score >= 7.5 ? 'score-high' : product.score >= 5.5 ? 'score-mid' : 'score-low';
     openModal(`
       <div class="modal-header">
-        <h2>🎉 Релиз: ${pType.icon} ${product.name}</h2>
+        <h2>${t('relTitle', { icon: pType.icon, name: product.name })}</h2>
         <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
       </div>
       <div style="display:flex; align-items:center; gap:16px; margin-bottom:16px;">
         ${product.design && window.DevCorpDesigner ? window.DevCorpDesigner.renderThumbnailSvg(product.design, 58, 74) : ''}
         <div class="score-badge ${scoreCls}" style="font-size:2rem; padding:12px 20px;">${product.score} / 10</div>
         <div>
-          <div style="font-weight:700; font-size:1.05rem;">${product.score >= 8 ? 'Абсолютный хит рынка!' : product.score >= 6 ? 'Уверенный старт продаж!' : 'Сдержанные оценки прессы'}</div>
-          <div class="muted">Цена: ${fmtMoney(product.retailPrice)} · Сегмент: ${product.segment}</div>
+          <div style="font-weight:700; font-size:1.05rem;">${product.score >= 8 ? t('relHit') : product.score >= 6 ? t('relGood') : t('relWeak')}</div>
+          <div class="muted">${t('relSub', { price: fmtMoney(product.retailPrice), seg: td('SEGMENTS', product.segment, 'name', product.segment) })}</div>
         </div>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;">
@@ -1298,7 +1320,7 @@ window.DevCorpUI = (function () {
           </div>
         `).join('')}
       </div>
-      <button class="btn btn-primary" style="width:100%;" onclick="window.DevCorpUI.closeModal()">Отлично, следим за продажами!</button>
+      <button class="btn btn-primary" style="width:100%;" onclick="window.DevCorpUI.closeModal()">${t('relOkBtn')}</button>
     `, 'narrow');
   }
 
@@ -1308,6 +1330,7 @@ window.DevCorpUI = (function () {
     renderHUD,
     renderActiveTab,
     renderOfficeOverlay,
+    invalidateCache,
     showToast,
     openModal,
     closeModal,
@@ -1321,6 +1344,16 @@ window.DevCorpUI = (function () {
     openSettingsModal,
     showMainMenu,
     hideMainMenu,
+    changeLanguage(code) {
+      if (!window.DevCorpI18n) return;
+      window.DevCorpI18n.setLang(code);
+      invalidateCache();
+      if (this.syncMusicHud) this.syncMusicHud();
+      renderHUD();
+      renderActiveTab();
+      const menuVisible = !document.getElementById('main-menu')?.classList.contains('hidden');
+      if (menuVisible) showMainMenu();
+    },
     setEcoMode(enabled) {
       document.body.classList.toggle('eco-mode', !!enabled);
       if (window.DevCorpOffice && window.DevCorpOffice.setEcoMode) {
@@ -1329,7 +1362,6 @@ window.DevCorpUI = (function () {
       try { localStorage.setItem('devcorp_eco_mode_v1', enabled ? '1' : '0'); } catch (e) {}
     },
 
-    // Хелперы для inline onclick
     openSequelCreator(prodId) {
       const st = window.DevCorpSim.getState();
       const prod = st?.products.find(p => p.id === prodId);
@@ -1340,7 +1372,7 @@ window.DevCorpUI = (function () {
       const pt = DATA.PRODUCT_TYPES[typeId];
       creatorDraft.typeId = typeId;
       creatorDraft.segment = pt.segments[0];
-      creatorDraft.name = `${st.company.name} ${pt.segments[0]} 1`;
+      creatorDraft.name = `${st.company.name} ${td('SEGMENTS', pt.segments[0], 'name', pt.segments[0])} 1`;
       creatorDraft.retailPrice = pt.basePrice;
       if (window.DevCorpDesigner) {
         creatorDraft.design = window.DevCorpDesigner.createDefaultDesign(typeId, st.company.logo, creatorDraft.deviceColor, st.company.customLogoDataUrl);
@@ -1391,18 +1423,18 @@ window.DevCorpUI = (function () {
       const priceEl = document.getElementById('cr-price-val');
       if (priceEl) priceEl.textContent = fmtMoney(creatorDraft.retailPrice);
       const marginEl = document.getElementById('cr-margin-val');
-      if (marginEl) marginEl.innerHTML = `(Маржа: <b style="color:${profitPerUnit > 0 ? '#34d399' : '#f87171'};">${fmtMoney(profitPerUnit)}/шт</b>)`;
+      if (marginEl) marginEl.innerHTML = `(${t('crMargin')} <b style="color:${profitPerUnit > 0 ? '#34d399' : '#f87171'};">${fmtMoney(profitPerUnit)}</b>)`;
       const batchEl = document.getElementById('cr-batch-val');
-      if (batchEl) batchEl.textContent = `${fmtNum(creatorDraft.batchSize)} шт.`;
+      if (batchEl) batchEl.textContent = `${fmtNum(creatorDraft.batchSize)}`;
 
       const summary = document.getElementById('cr-summary-box');
       if (summary) {
         summary.innerHTML = `
-          ${!pType.isSoftware ? `<div>Себестоимость 1 шт.: <b>${fmtMoney(unitCost)}</b></div>` : '<div>Тип: <b>Цифровой продукт (без склада)</b></div>'}
-          <div>Маркетинг: <b>${fmtMoney(marketing.cost)}</b></div>
-          ${!pType.isSoftware ? `<div>Партия (${fmtNum(creatorDraft.batchSize)} шт.): <b>${fmtMoney(prodUpfront)}</b></div>` : ''}
+          ${!pType.isSoftware ? `<div>${t('crUnitCost')} <b>${fmtMoney(unitCost)}</b></div>` : `<div><b>${t('crDigitalType')}</b></div>`}
+          <div>${t('crMktCost')} <b>${fmtMoney(marketing.cost)}</b></div>
+          ${!pType.isSoftware ? `<div>${t('crBatchCost', { n: fmtNum(creatorDraft.batchSize) })} <b>${fmtMoney(prodUpfront)}</b></div>` : ''}
           <div style="border-top:1px solid var(--border); padding-top:6px; font-size:0.95rem;">
-            Итого к запуску: <b style="color:${st.money >= totalUpfront ? '#34d399' : '#f87171'};">${fmtMoney(totalUpfront)}</b>
+            ${t('crTotalCost')} <b style="color:${st.money >= totalUpfront ? '#34d399' : '#f87171'};">${fmtMoney(totalUpfront)}</b>
           </div>
         `;
       }
@@ -1421,7 +1453,6 @@ window.DevCorpUI = (function () {
       if (res.ok) {
         window.DevCorpAudio?.click();
         closeModal();
-        showToast('Разработка началась! Команда уже за работой.', 'positive');
         switchTab('office');
         renderHUD();
       } else {
@@ -1433,7 +1464,7 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.hireCandidate(id);
       if (res.ok) {
         window.DevCorpAudio?.hire();
-        showToast(`Нанят: ${res.employee.name}!`, 'positive');
+        showToast(res.employee.name, 'positive');
         renderStaffTab();
         renderHUD();
       } else {
@@ -1445,7 +1476,6 @@ window.DevCorpUI = (function () {
       window.DevCorpSim.fireEmployee(id);
       window.DevCorpAudio?.click();
       if (fromModal) closeModal();
-      showToast('Сотрудник уволен.', 'warning');
       renderActiveTab();
       renderHUD();
     },
@@ -1453,7 +1483,6 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.trainEmployee(id);
       if (res.ok) {
         window.DevCorpAudio?.click();
-        showToast('Обучение пройдено! Навыки выросли.', 'positive');
         if (fromModal) openEmployeeModal(id);
         renderActiveTab();
         renderHUD();
@@ -1466,7 +1495,6 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.bonusEmployee(id);
       if (res.ok) {
         window.DevCorpAudio?.cash();
-        showToast('Премия выдана!', 'positive');
         if (fromModal) openEmployeeModal(id);
         renderActiveTab();
         renderHUD();
@@ -1479,7 +1507,6 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.orderAdditionalBatch(id, amount);
       if (res.ok) {
         window.DevCorpAudio?.click();
-        showToast(`Заказана партия ${fmtNum(amount)} шт.`, 'info');
         renderProductsTab();
         renderHUD();
       } else {
@@ -1501,7 +1528,6 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.buyFactoryUpgrade(key);
       if (res.ok) {
         window.DevCorpAudio?.release();
-        showToast('Завод модернизирован!', 'positive');
         renderFactoryTab();
         renderHUD();
       } else {
@@ -1513,7 +1539,6 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.buyOfficeItem(id);
       if (res.ok) {
         window.DevCorpAudio?.hire();
-        showToast('Предмет установлен в офисе!', 'positive');
         openOfficeShopModal();
         renderHUD();
       } else {
@@ -1525,7 +1550,6 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.acceptB2B(id);
       if (res.ok) {
         window.DevCorpAudio?.click();
-        showToast('B2B-контракт принят в работу!', 'positive');
         renderFactoryTab();
         renderHUD();
       } else {
@@ -1537,7 +1561,7 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.launchIPO(25);
       if (res.ok) {
         window.DevCorpAudio?.release();
-        showToast(`IPO успешно! Привлечено ${fmtMoney(res.raised)}!`, 'positive');
+        showToast(`+${fmtMoney(res.raised)}!`, 'positive');
         renderFinanceTab();
         renderHUD();
       } else {
@@ -1550,7 +1574,6 @@ window.DevCorpUI = (function () {
       if (res.ok) {
         if (res.acquired) window.DevCorpAudio?.release();
         else window.DevCorpAudio?.cash();
-        showToast(res.acquired ? 'Конкурент полностью поглощён!' : 'Куплено 25% акций конкурента!', 'positive');
         renderFinanceTab();
         renderHUD();
       } else {
