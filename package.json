@@ -1,0 +1,50 @@
+{
+  "name": "devcorp-tycoon",
+  "version": "1.0.0",
+  "description": "DevCorp Tycoon — симулятор IT и техно-корпорации от Lymo",
+  "author": "Lymo",
+  "main": "electron-main.js",
+  "scripts": {
+    "prepare:web": "node scripts/prepare-web.js",
+    "start": "electron .",
+    "build:win": "electron-builder --win portable --publish never",
+    "build:linux": "electron-builder --linux AppImage tar.gz --publish never"
+  },
+  "build": {
+    "appId": "dev.lymo.devcorptycoon",
+    "productName": "DevCorp Tycoon",
+    "files": [
+      "index.html",
+      "electron-main.js",
+      "css/**/*",
+      "js/**/*",
+      "assets/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "assets/app-icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "linux": {
+      "icon": "assets/app-icon.png",
+      "category": "Game",
+      "target": ["AppImage", "tar.gz"]
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.2.0",
+    "@capacitor/cli": "^7.2.0",
+    "@capacitor/core": "^7.2.0"
+  }
+}

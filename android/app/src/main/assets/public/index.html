@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>DevCorp Tycoon — Симулятор IT и Техно-корпорации</title>
+  <link rel="icon" type="image/png" href="assets/app-icon.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Заставка при запуске -->
+  <div class="splash-screen" id="splash-screen">
+    <div class="splash-content">
+      <img src="assets/lymo-logo.png" alt="Lymo" class="splash-lymo-img" />
+      <div class="splash-studio">Lymo</div>
+      <div class="splash-game-row">
+        <img src="assets/app-icon.png" alt="DevCorp Tycoon" class="splash-game-icon" />
+        <span>DevCorp Tycoon</span>
+      </div>
+      <div class="splash-loader"><div class="splash-loader-bar"></div></div>
+    </div>
+  </div>
+
+  <!-- Красивое главное меню -->
+  <div class="main-menu hidden" id="main-menu">
+    <div class="menu-bg-orb orb-1"></div>
+    <div class="menu-bg-orb orb-2"></div>
+    <div class="menu-card">
+      <div class="menu-brand">
+        <img src="assets/app-icon.png" alt="DevCorp Tycoon" class="menu-app-icon" />
+        <h1>DevCorp Tycoon</h1>
+        <p class="muted">От гаража и первых приложений до гигафабрик и мирового господства</p>
+      </div>
+
+      <div class="menu-actions">
+        <button class="btn btn-success menu-btn hidden" id="menu-continue-btn">▶ Продолжить игру</button>
+        <button class="btn btn-primary menu-btn" id="menu-new-btn">🏢 Новая компания</button>
+        <button class="btn btn-secondary menu-btn" id="menu-settings-btn">⚙️ Настройки и оптимизация</button>
+        <button class="btn btn-secondary menu-btn" id="menu-about-btn">💎 Об игре</button>
+      </div>
+
+      <div class="menu-footer">
+        <img src="assets/lymo-logo.png" alt="Lymo" class="menu-mini-lymo" />
+        <span>Создано Lymo</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Верхняя панель HUD -->
+  <header class="hud" id="hud">
+    <div class="hud-left">
+      <div class="company-badge" id="hud-company">
+        <span class="company-logo" id="hud-logo">⚡</span>
+        <div>
+          <div class="company-name" id="hud-name">DevCorp</div>
+          <div class="company-sub" id="hud-office-name">Старый гараж</div>
+        </div>
+      </div>
+
+      <div class="stat-pills">
+        <div class="stat-pill money" title="Баланс компании">
+          <span class="pill-label">Капитал</span>
+          <span class="pill-val" id="hud-money">$60,000</span>
+        </div>
+        <div class="stat-pill rp" title="Очки исследований (RP)">
+          <span class="pill-label">Наука</span>
+          <span class="pill-val" id="hud-rp">15 RP</span>
+        </div>
+        <div class="stat-pill fans" title="Фанаты бренда">
+          <span class="pill-label">Фанаты</span>
+          <span class="pill-val" id="hud-fans">250</span>
+        </div>
+        <div class="stat-pill rep" title="Репутация">
+          <span class="pill-label">Рейтинг</span>
+          <span class="pill-val" id="hud-rep">12%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-center" id="hud-status-bars">
+      <!-- Динамический прогресс проекта и исследования -->
+    </div>
+
+    <div class="hud-right">
+      <div class="date-box">
+        <div class="date-text" id="hud-date">Нед 1 · Янв 2014</div>
+        <div class="speed-controls">
+          <button class="spd-btn" data-speed="0" title="Пауза (Пробел)">⏸</button>
+          <button class="spd-btn active" data-speed="1" title="Нормально (1)">1x</button>
+          <button class="spd-btn" data-speed="2" title="Быстро (2)">2x</button>
+          <button class="spd-btn" data-speed="4" title="Турбо (3)">4x</button>
+        </div>
+      </div>
+      <div class="music-pill" id="music-pill" title="Фоновая музыка">
+        <button class="music-btn" id="btn-music-toggle" title="Вкл/выкл музыку">🎵</button>
+        <span class="music-track-name" id="music-track-name">Гаражный Лоу-Фай</span>
+        <button class="music-btn" id="btn-music-next" title="Следующий трек">⏭</button>
+      </div>
+      <button class="icon-btn" id="btn-sound" title="Звуковые эффекты вкл/выкл">🔊</button>
+      <button class="icon-btn" id="btn-menu" title="Новая игра / Меню">⚙️</button>
+    </div>
+  </header>
+
+  <!-- Основная рабочая область -->
+  <div class="app-shell">
+    <nav class="sidebar" id="sidebar">
+      <button class="nav-btn active" data-tab="office">
+        <span class="nav-icon">🏢</span>
+        <span>Офис</span>
+      </button>
+      <button class="nav-btn" data-tab="research">
+        <span class="nav-icon">🔬</span>
+        <span>Исследования</span>
+        <span class="nav-badge hidden" id="badge-research">!</span>
+      </button>
+      <button class="nav-btn" data-tab="products">
+        <span class="nav-icon">📦</span>
+        <span>Продукты</span>
+        <span class="nav-badge hidden" id="badge-products">0</span>
+      </button>
+      <button class="nav-btn" data-tab="staff">
+        <span class="nav-icon">👥</span>
+        <span>Персонал</span>
+        <span class="nav-badge" id="badge-staff">0/4</span>
+      </button>
+      <button class="nav-btn" data-tab="factory">
+        <span class="nav-icon">🏭</span>
+        <span>Производство</span>
+      </button>
+      <button class="nav-btn" data-tab="finance">
+        <span class="nav-icon">📊</span>
+        <span>Финансы и Рынок</span>
+      </button>
+
+      <div class="sidebar-spacer"></div>
+
+      <button class="cta-create-btn" id="btn-open-creator">
+        <span>✨ Создать <span class="hide-mobile">продукт</span></span>
+      </button>
+    </nav>
+
+    <main class="main-stage">
+      <!-- Вкладка: Живой Офис -->
+      <section class="tab-view active" id="tab-office">
+        <div class="office-layout">
+          <div class="office-canvas-wrap">
+            <canvas id="office-canvas"></canvas>
+            <div class="office-overlay-top">
+              <div class="office-chip" id="office-capacity-chip">Места: 0 / 4</div>
+              <button class="btn btn-sm btn-secondary" id="btn-office-shop">🛋️ Мебель и апгрейды</button>
+              <button class="btn btn-sm btn-accent" id="btn-upgrade-office">⬆️ Расширить офис</button>
+            </div>
+          </div>
+          <aside class="office-feed">
+            <div class="feed-header">
+              <span>📰 Лента событий</span>
+            </div>
+            <div class="active-events-box" id="active-events-box"></div>
+            <div class="feed-list" id="feed-list"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Вкладка: Ветка исследований -->
+      <section class="tab-view" id="tab-research">
+        <div class="panel-header">
+          <div>
+            <h2>🔬 Дерево исследований и технологий</h2>
+            <p class="muted">Открывайте новые классы устройств, операционные системы, собственные чипы и заводы.</p>
+          </div>
+          <div class="tech-legend">
+            <span class="legend-item"><i class="dot done"></i> Изучено</span>
+            <span class="legend-item"><i class="dot avail"></i> Доступно</span>
+            <span class="legend-item"><i class="dot locked"></i> Закрыто</span>
+          </div>
+        </div>
+        <div class="tech-tree-scroll">
+          <div class="tech-tree-canvas" id="tech-tree-container"></div>
+        </div>
+      </section>
+
+      <!-- Вкладка: Продукты -->
+      <section class="tab-view" id="tab-products">
+        <div class="panel-header">
+          <div>
+            <h2>📦 Продукты и продажи</h2>
+            <p class="muted">Управляйте активными девайсами, софтом, складом и партиями выпуска.</p>
+          </div>
+          <button class="btn btn-primary" id="btn-products-new">+ Разработать новый продукт</button>
+        </div>
+        <div id="products-list" class="products-grid"></div>
+      </section>
+
+      <!-- Вкладка: Персонал (HR) -->
+      <section class="tab-view" id="tab-staff">
+        <div class="panel-header">
+          <div>
+            <h2>👥 Отдел кадров и сотрудники</h2>
+            <p class="muted">Нанимайте специалистов, прокачивайте их навыки или увольняйте неэффективных.</p>
+          </div>
+          <div class="header-actions">
+            <span class="office-chip" id="hr-capacity-chip">Штат: 0 / 4</span>
+            <button class="btn btn-secondary" id="btn-refresh-candidates">🔄 Обновить резюме ($500)</button>
+          </div>
+        </div>
+        <div class="hr-split">
+          <div class="hr-col">
+            <h3>Ваша команда</h3>
+            <div id="staff-list" class="cards-grid"></div>
+          </div>
+          <div class="hr-col">
+            <h3>Биржа кандидатов</h3>
+            <div id="candidates-list" class="cards-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Вкладка: Собственное производство -->
+      <section class="tab-view" id="tab-factory">
+        <div class="panel-header">
+          <div>
+            <h2>🏭 Производство и заводы</h2>
+            <p class="muted">Заработайте на собственный завод, чтобы избавиться от наценок подрядчиков +42% и масштабировать выпуск!</p>
+          </div>
+        </div>
+        <div id="factory-content" class="factory-wrap"></div>
+      </section>
+
+      <!-- Вкладка: Финансы и Рынок -->
+      <section class="tab-view" id="tab-finance">
+        <div class="panel-header">
+          <div>
+            <h2>📊 Финансы и рейтинг корпораций</h2>
+            <p class="muted">Следите за доходами, расходами и обгоняйте мировых техногигантов.</p>
+          </div>
+        </div>
+        <div id="finance-content" class="finance-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Модальные окна -->
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal-box" id="modal-box"></div>
+  </div>
+
+  <!-- Всплывающие уведомления -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script defer src="js/data.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/simulation.js"></script>
+  <script defer src="js/office.js"></script>
+  <script defer src="js/designer.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
