@@ -641,12 +641,14 @@ window.DevCorpDesigner = (function () {
           guideV.classList.add('hidden');
           elDom.removeEventListener('pointermove', onMove);
           elDom.removeEventListener('pointerup', onUp);
+          elDom.removeEventListener('pointercancel', onUp);
           mountStudio(containerEl, design, onChange);
           if (onChange) onChange(design);
         }
 
         elDom.addEventListener('pointermove', onMove);
         elDom.addEventListener('pointerup', onUp);
+        elDom.addEventListener('pointercancel', onUp);
       });
     });
 
@@ -705,10 +707,13 @@ window.DevCorpDesigner = (function () {
     }
 
     containerEl.querySelector('#ds-auto-align').addEventListener('click', () => {
-      design.elements.forEach((el, idx) => {
+      const n = design.elements.length;
+      const ordered = [...design.elements].sort((a, b) => a.y - b.y);
+      ordered.forEach((el, idx) => {
         el.x = 50;
-        const step = 76 / Math.max(1, design.elements.length);
-        el.y = Math.round(14 + idx * step);
+        const marginTop = 13;
+        const span = 74;
+        el.y = n <= 1 ? 50 : Math.round(marginTop + (idx / (n - 1)) * span);
       });
       window.DevCorpAudio?.click();
       mountStudio(containerEl, design, onChange);

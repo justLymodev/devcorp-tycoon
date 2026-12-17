@@ -10,6 +10,61 @@ window.DevCorpUI = (function () {
   let lastFeedSig = '';
   let lastEventsSig = '';
   let lastUpgradeSig = '';
+  let lastHudVals = {};
+
+  function popStatPill(selector) {
+    if (document.body.classList.contains('no-anim') || document.body.classList.contains('eco-mode')) return;
+    const pill = document.querySelector(`.stat-pill.${selector}`);
+    if (!pill) return;
+    pill.classList.remove('pop');
+    void pill.offsetWidth;
+    pill.classList.add('pop');
+  }
+
+  function renderSparklineSvg(values, color = '#34d399') {
+    if (!values || values.length < 2) return '';
+    const w = 140;
+    const h = 28;
+    const maxV = Math.max(1, ...values);
+    const minV = Math.min(...values);
+    const span = Math.max(1, maxV - minV);
+    const pts = values.map((v, idx) => {
+      const x = ((idx / (values.length - 1)) * (w - 4) + 2).toFixed(1);
+      const y = (h - 3 - ((v - minV) / span) * (h - 6)).toFixed(1);
+      return `${x},${y}`;
+    }).join(' ');
+    const lastPt = pts.split(' ').pop().split(',');
+    return `
+      <svg width="100%" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="display:block;">
+        <polygon points="2,${h} ${pts} ${w - 2},${h}" fill="${color}" fill-opacity="0.14" />
+        <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="2.6" fill="${color}" />
+      </svg>
+    `;
+  }
+
+  function renderFinanceChartSvg(history) {
+    if (!history || history.length < 2) return '';
+    const w = 440;
+    const h = 110;
+    const maxVal = Math.max(100, ...history.map(x => Math.max(x.income, x.expenses)));
+    const mkPts = (key) => history.map((item, idx) => {
+      const x = ((idx / (history.length - 1)) * (w - 16) + 8).toFixed(1);
+      const y = (h - 12 - (item[key] / maxVal) * (h - 24)).toFixed(1);
+      return `${x},${y}`;
+    }).join(' ');
+    const incPts = mkPts('income');
+    const expPts = mkPts('expenses');
+    return `
+      <svg width="100%" height="110" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="display:block;">
+        <line x1="8" y1="${h - 12}" x2="${w - 8}" y2="${h - 12}" stroke="#334155" stroke-width="1" />
+        <line x1="8" y1="${h * 0.5}" x2="${w - 8}" y2="${h * 0.5}" stroke="#1e293b" stroke-dasharray="4,4" stroke-width="1" />
+        <polygon points="8,${h - 12} ${incPts} ${w - 8},${h - 12}" fill="#34d399" fill-opacity="0.12" />
+        <polyline points="${expPts}" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <polyline points="${incPts}" fill="none" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    `;
+  }
 
   function t(key, params) {
     return window.DevCorpI18n ? window.DevCorpI18n.t(key, params) : key;
@@ -71,6 +126,7 @@ window.DevCorpUI = (function () {
     lastFeedSig = '';
     lastEventsSig = '';
     lastUpgradeSig = '';
+    lastHudVals = {};
   }
 
   function renderHUD() {
@@ -89,31 +145,88 @@ window.DevCorpUI = (function () {
       if (logoEl.textContent !== st.company.logo) logoEl.textContent = st.company.logo;
     }
 
-    document.getElementById('hud-name').textContent = st.company.name;
+    if (lastHudVals.name !== st.company.name) {
+      lastHudVals.name = st.company.name;
+      document.getElementById('hud-name').textContent = st.company.name;
+    }
     const office = DATA.OFFICE_LEVELS[st.officeLevel];
-    document.getElementById('hud-office-name').textContent = td('OFFICE_LEVELS', st.officeLevel, 'name', office.name);
+    const offTitle = td('OFFICE_LEVELS', st.officeLevel, 'name', office.name);
+    if (lastHudVals.office !== offTitle) {
+      lastHudVals.office = offTitle;
+      document.getElementById('hud-office-name').textContent = offTitle;
+    }
 
-    const moneyEl = document.getElementById('hud-money');
-    moneyEl.textContent = fmtMoney(st.money);
-    moneyEl.style.color = st.money < 0 ? '#f87171' : '#34d399';
+    const moneyTxt = fmtMoney(st.money);
+    if (lastHudVals.money !== moneyTxt) {
+      const prevM = lastHudVals.moneyRaw;
+      lastHudVals.money = moneyTxt;
+      lastHudVals.moneyRaw = st.money;
+      const moneyEl = document.getElementById('hud-money');
+      moneyEl.textContent = moneyTxt;
+      moneyEl.style.color = st.money < 0 ? '#f87171' : '#34d399';
+      if (prevM !== undefined && st.money - prevM >= 1500) popStatPill('money');
+    }
 
-    document.getElementById('hud-rp').textContent = `${Math.floor(st.rp)} RP`;
-    document.getElementById('hud-fans').textContent = fmtNum(st.fans);
-    document.getElementById('hud-rep').textContent = `${Math.round(st.reputation)}%`;
+    const rpTxt = `${Math.floor(st.rp)} RP`;
+    if (lastHudVals.rp !== rpTxt) {
+      lastHudVals.rp = rpTxt;
+      document.getElementById('hud-rp').textContent = rpTxt;
+    }
+
+    const fansTxt = fmtNum(st.fans);
+    if (lastHudVals.fans !== fansTxt) {
+      const prevF = lastHudVals.fansRaw;
+      lastHudVals.fans = fansTxt;
+      lastHudVals.fansRaw = st.fans;
+      document.getElementById('hud-fans').textContent = fansTxt;
+      if (prevF !== undefined && st.fans - prevF >= 80) popStatPill('fans');
+    }
+
+    const repTxt = `${Math.round(st.reputation)}%`;
+    if (lastHudVals.rep !== repTxt) {
+      lastHudVals.rep = repTxt;
+      document.getElementById('hud-rep').textContent = repTxt;
+    }
 
     const months = t('months');
     const mName = Array.isArray(months) ? months[st.date.month - 1] : st.date.month;
-    document.getElementById('hud-date').textContent = t('hudWeek', { w: st.date.week, m: mName, y: st.date.year });
+    const dateTxt = t('hudWeek', { w: st.date.week, m: mName, y: st.date.year });
+    if (lastHudVals.date !== dateTxt) {
+      lastHudVals.date = dateTxt;
+      document.getElementById('hud-date').textContent = dateTxt;
+    }
 
-    document.querySelectorAll('.spd-btn').forEach(btn => {
-      btn.classList.toggle('active', Number(btn.dataset.speed) === st.speed);
-    });
+    if (lastHudVals.speed !== st.speed) {
+      lastHudVals.speed = st.speed;
+      document.querySelectorAll('.spd-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.speed) === st.speed);
+      });
+    }
 
-    document.getElementById('badge-staff').textContent = `${st.staff.length}/${office.maxStaff}`;
+    const staffTxt = `${st.staff.length}/${office.maxStaff}`;
+    if (lastHudVals.staff !== staffTxt) {
+      lastHudVals.staff = staffTxt;
+      document.getElementById('badge-staff').textContent = staffTxt;
+    }
+
     const activeProdCount = st.products.filter(p => p.activeOnMarket).length;
-    const prodBadge = document.getElementById('badge-products');
-    prodBadge.textContent = activeProdCount;
-    prodBadge.classList.toggle('hidden', activeProdCount === 0);
+    if (lastHudVals.activeProd !== activeProdCount) {
+      lastHudVals.activeProd = activeProdCount;
+      const prodBadge = document.getElementById('badge-products');
+      prodBadge.textContent = activeProdCount;
+      prodBadge.classList.toggle('hidden', activeProdCount === 0);
+    }
+
+    const resAvail = !st.activeResearch && DATA.TECH_TREE.some(tech =>
+      !st.unlockedTech.includes(tech.id) &&
+      (!tech.minYear || st.date.year >= tech.minYear) &&
+      tech.requires.every(r => st.unlockedTech.includes(r)) &&
+      st.rp >= tech.rpCost && st.money >= tech.moneyCost
+    );
+    if (lastHudVals.resAvail !== resAvail) {
+      lastHudVals.resAvail = resAvail;
+      document.getElementById('badge-research')?.classList.toggle('hidden', !resAvail);
+    }
 
     const bars = document.getElementById('hud-status-bars');
     let html = '';
@@ -155,6 +268,7 @@ window.DevCorpUI = (function () {
     if (!st) return;
     const office = DATA.OFFICE_LEVELS[st.officeLevel];
     document.getElementById('office-capacity-chip').textContent = t('officeSeats', { cur: st.staff.length, max: office.maxStaff });
+    document.getElementById('office-tap-hint')?.classList.toggle('hidden', st.staff.length > 0);
 
     const upgBtn = document.getElementById('btn-upgrade-office');
     const nextOffice = DATA.OFFICE_LEVELS[st.officeLevel + 1];
@@ -166,9 +280,12 @@ window.DevCorpUI = (function () {
         upgBtn.classList.remove('hidden');
         const nName = td('OFFICE_LEVELS', nextOffice.level, 'name', nextOffice.name);
         upgBtn.textContent = `⬆️ ${nName} (${fmtMoney(nextOffice.upgradeCost)})`;
-        upgBtn.disabled = st.money < nextOffice.upgradeCost;
+        const canAfford = st.money >= nextOffice.upgradeCost;
+        upgBtn.disabled = !canAfford;
+        upgBtn.classList.toggle('can-afford', canAfford);
       } else {
         upgBtn.classList.add('hidden');
+        upgBtn.classList.remove('can-afford');
       }
     }
 
@@ -188,6 +305,11 @@ window.DevCorpUI = (function () {
     const feedSig = `${st.logs.length}|${st.logs[0] ? st.logs[0].id : ''}`;
     if (feedSig !== lastFeedSig) {
       lastFeedSig = feedSig;
+      const preview = document.getElementById('feed-latest-preview');
+      if (preview) {
+        const latest = st.logs[0];
+        preview.textContent = latest ? `📰 [${latest.stamp}] ${latest.text}` : t('feedTitle');
+      }
       const feed = document.getElementById('feed-list');
       feed.innerHTML = st.logs.map(l => `
         <div class="feed-item ${l.type}">
@@ -224,9 +346,11 @@ window.DevCorpUI = (function () {
         const y2 = p2.y + 58;
         const done = st.unlockedTech.includes(reqId) && st.unlockedTech.includes(tech.id);
         const avail = st.unlockedTech.includes(reqId);
-        const stroke = done ? '#10b981' : avail ? '#3b82f6' : '#334155';
+        const isFlow = st.activeResearch && st.activeResearch.techId === tech.id && avail;
+        const stroke = done ? '#10b981' : isFlow ? '#c084fc' : avail ? '#3b82f6' : '#334155';
         const mx = (x1 + x2) / 2;
-        svgLines += `<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="2.5" stroke-dasharray="${avail ? 'none' : '5,5'}" />`;
+        const clsAttr = isFlow ? 'class="tech-line-active"' : '';
+        svgLines += `<path ${clsAttr} d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="${isFlow ? '3' : '2.5'}" stroke-dasharray="${isFlow ? '8,6' : avail ? 'none' : '5,5'}" />`;
       }
     }
     svgLines += '</svg>';
@@ -327,7 +451,7 @@ window.DevCorpUI = (function () {
       return;
     }
 
-    container.innerHTML = ecoHtml + st.products.map(p => {
+    container.innerHTML = ecoHtml + st.products.map((p, idx) => {
       const pType = DATA.PRODUCT_TYPES[p.typeId];
       const pTypeName = td('PRODUCT_TYPES', p.typeId, 'name', pType.name);
       const tier = DATA.PRODUCT_TIERS[p.tierId] || DATA.PRODUCT_TIERS.standard;
@@ -335,9 +459,18 @@ window.DevCorpUI = (function () {
       const stockTxt = p.isSoftware
         ? t('prodDigital')
         : `${fmtNum(p.stock)}${p.pendingFactoryUnits > 0 ? ` ${t('prodInFactory', { n: fmtNum(p.pendingFactoryUnits) })}` : ''}`;
+      const sparkHtml = p.history && p.history.length >= 2 ? `
+        <div class="sparkline-box">
+          <div class="sparkline-head">
+            <span>${t('prodTrend')}</span>
+            <b>${fmtNum(p.weeklySales)}/wk</b>
+          </div>
+          ${renderSparklineSvg(p.history, p.activeOnMarket ? '#34d399' : '#64748b')}
+        </div>
+      ` : '';
 
       return `
-        <div class="product-card">
+        <div class="product-card" style="--i:${idx};">
           <div class="product-card-head">
             <div style="display:flex; gap:10px; align-items:center;">
               ${p.design && window.DevCorpDesigner ? window.DevCorpDesigner.renderThumbnailSvg(p.design, 44, 56) : ''}
@@ -355,6 +488,8 @@ window.DevCorpUI = (function () {
             <div><span class="muted">${t('prodProfit')}</span><b style="color:${p.profitTotal >= 0 ? '#34d399' : '#f87171'};">${fmtMoney(p.profitTotal)}</b></div>
           </div>
 
+          ${sparkHtml}
+
           <div style="display:flex; justify-content:space-between; font-size:0.8rem;">
             <span class="muted">${t('prodStock')} <b style="color:#f1f5f9;">${stockTxt}</b></span>
             <span style="color:${p.activeOnMarket ? '#34d399' : '#94a3b8'};">
@@ -367,6 +502,7 @@ window.DevCorpUI = (function () {
             ${!p.isSoftware && p.activeOnMarket ? `
               <button class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.batchProduct('${p.id}', 2000)">+2,000</button>
               <button class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.batchProduct('${p.id}', 10000)">+10,000</button>
+              ${st.factoryLevel >= 3 ? `<button class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.batchProduct('${p.id}', 50000)">+50,000</button>` : ''}
               <button class="btn btn-sm ${p.autoRestock ? 'btn-success' : 'btn-secondary'}" onclick="window.DevCorpUI.toggleRestock('${p.id}')">
                 ${p.autoRestock ? t('prodAutoOn') : t('prodAutoOff')}
               </button>
@@ -586,6 +722,12 @@ window.DevCorpUI = (function () {
       { id: 'player', name: st.company.name, icon: st.company.logo, valuation: myVal, isPlayer: true }
     ].sort((a, b) => b.valuation - a.valuation);
 
+    const topComp = ranking[0];
+    const goalText = topComp && topComp.isPlayer
+      ? t('finGoalTop')
+      : t('finGoalLead', { name: topComp.name, val: fmtMoney(topComp.valuation), diff: fmtMoney(Math.max(0, topComp.valuation - myVal)) });
+    const chartSvg = renderFinanceChartSvg(st.financeHistory);
+
     const rows = st.financeHistory.slice().reverse().map(h => {
       const net = h.income - h.expenses;
       return `
@@ -602,11 +744,22 @@ window.DevCorpUI = (function () {
     container.innerHTML = `
       <div class="panel-card">
         <h3>${t('finSummaryTitle')}</h3>
+        <div class="goal-banner">${goalText}</div>
         <div class="product-stats-row" style="margin-bottom:14px;">
           <div><span class="muted">${t('finTotalRev')}</span><b style="color:#34d399;">${fmtMoney(st.totalRevenue)}</b></div>
           <div><span class="muted">${t('finTotalSold')}</span><b>${fmtNum(st.totalUnitsSold)}</b></div>
           <div><span class="muted">${t('finValuation')}</span><b style="color:#60a5fa;">${fmtMoney(myVal)}</b></div>
         </div>
+
+        ${chartSvg ? `
+          <div class="fin-chart-wrap">
+            <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-bottom:6px;">
+              <b>${t('finChartTitle')}</b>
+              <span><span style="color:#34d399;">● ${t('finColInc')}</span> · <span style="color:#f87171;">● ${t('finColExp')}</span></span>
+            </div>
+            ${chartSvg}
+          </div>
+        ` : ''}
 
         <div style="background:var(--bg-elevated); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
           ${st.ipo && st.ipo.isPublic ? `
@@ -1065,6 +1218,7 @@ window.DevCorpUI = (function () {
   }
 
   function openSettingsModal() {
+    const animOn = !document.body.classList.contains('no-anim');
     const ecoOn = document.body.classList.contains('eco-mode');
     const sfxOn = window.DevCorpAudio ? window.DevCorpAudio.isEnabled() : true;
     const musOn = window.DevCorpAudio ? window.DevCorpAudio.isMusicEnabled() : true;
@@ -1088,6 +1242,16 @@ window.DevCorpUI = (function () {
           <select class="select" id="set-lang-sel">
             ${langs.map(l => `<option value="${l.code}" ${curLang === l.code ? 'selected' : ''}>${l.name} (${l.short})</option>`).join('')}
           </select>
+        </div>
+
+        <div class="panel-card" style="padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <div>
+            <div style="font-weight:700;">${t('setAnimTitle')}</div>
+            <div class="muted" style="font-size:0.78rem;">${t('setAnimDesc')}</div>
+          </div>
+          <button class="btn btn-sm ${animOn ? 'btn-success' : 'btn-secondary'}" id="set-anim-btn">
+            ${animOn ? t('on') : t('off')}
+          </button>
         </div>
 
         <div class="panel-card" style="padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
@@ -1132,9 +1296,17 @@ window.DevCorpUI = (function () {
       openSettingsModal();
     });
 
+    document.getElementById('set-anim-btn').addEventListener('click', () => {
+      const next = document.body.classList.contains('no-anim');
+      window.DevCorpUI.setAnimations(next);
+      window.DevCorpAudio?.click();
+      openSettingsModal();
+    });
+
     document.getElementById('set-eco-btn').addEventListener('click', () => {
       const next = !document.body.classList.contains('eco-mode');
       window.DevCorpUI.setEcoMode(next);
+      window.DevCorpAudio?.click();
       openSettingsModal();
     });
 
@@ -1324,6 +1496,83 @@ window.DevCorpUI = (function () {
     `, 'narrow');
   }
 
+  function openQuickHireModal(deskIndex = null) {
+    const st = window.DevCorpSim.getState();
+    if (!st) return;
+    const office = DATA.OFFICE_LEVELS[st.officeLevel];
+    const full = st.staff.length >= office.maxStaff;
+    const seatNo = (typeof deskIndex === 'number' ? deskIndex : st.staff.length) + 1;
+
+    openModal(`
+      <div class="modal-header">
+        <h2>${t('quickHireTitle', { n: seatNo })}</h2>
+        <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
+      </div>
+      <p class="muted" style="margin-bottom:12px;">${t('quickHireSub')}</p>
+      <div class="cards-grid" style="max-height:55vh;">
+        ${st.candidates.map(c => {
+          const role = DATA.ROLES[c.role];
+          const roleName = td('ROLES', c.role, 'name', role.name);
+          return `
+            <div class="emp-card">
+              <div class="emp-head">
+                <div>
+                  <div style="font-weight:700;">${c.name}</div>
+                  <div class="muted" style="font-size:0.75rem;">${td('EMP_TIERS', c.tier, 'name', c.tier)} · ${t('hrSalary', { s: fmtMoney(c.salary) })}</div>
+                </div>
+                <span class="emp-role-pill">${role.icon} ${roleName}</span>
+              </div>
+              ${c.trait ? `<div class="trait-tag">${td('TRAITS', c.trait.id, 'name', c.trait.name)}: ${td('TRAITS', c.trait.id, 'desc', c.trait.desc)}</div>` : ''}
+              <div class="skill-mini-grid">
+                <span>${t('hrCode')} <b>${c.skills.code}</b></span>
+                <span>${t('hrHw')} <b>${c.skills.hardware}</b></span>
+                <span>${t('hrDesign')} <b>${c.skills.design}</b></span>
+                <span>R&D: <b>${c.skills.research}</b></span>
+              </div>
+              <button class="btn btn-sm btn-success" ${full || st.money < c.hireCost ? 'disabled' : ''} onclick="window.DevCorpUI.quickHireCand('${c.id}', ${deskIndex === null ? 'null' : deskIndex})">
+                ${full ? t('hrNoSeats') : t('hrHire', { c: fmtMoney(c.hireCost) })}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+        <button class="btn btn-secondary" style="flex:1;" id="qh-refresh-btn">${t('hrRefreshBtn')}</button>
+        <button class="btn btn-primary" style="flex:1;" onclick="window.DevCorpUI.closeModal(); window.DevCorpUI.switchTab('staff');">${t('quickHireOpenHr')}</button>
+      </div>
+    `, 'wide');
+
+    document.getElementById('qh-refresh-btn')?.addEventListener('click', () => {
+      if (window.DevCorpSim.refreshCandidates(false)) {
+        window.DevCorpAudio?.click();
+        showToast(t('toastCandRefreshed'), 'info');
+        renderHUD();
+        openQuickHireModal(deskIndex);
+      } else {
+        window.DevCorpAudio?.alert();
+        showToast(t('toastCandNoMoney'), 'warning');
+      }
+    });
+  }
+
+  function openResetConfirmModal() {
+    openModal(`
+      <div class="modal-header">
+        <h2>${t('menuResetBtn')}</h2>
+        <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
+      </div>
+      <p style="margin-bottom:18px;">${t('menuResetConfirm')}</p>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-secondary" style="flex:1;" onclick="window.DevCorpUI.closeModal()">${t('confirmCancel')}</button>
+        <button class="btn btn-danger" style="flex:1;" id="confirm-reset-yes">${t('menuResetBtn')}</button>
+      </div>
+    `, 'narrow');
+    document.getElementById('confirm-reset-yes').addEventListener('click', () => {
+      window.DevCorpSim.deleteSave();
+      location.reload();
+    });
+  }
+
   return {
     getCurrentTab() { return currentTab; },
     switchTab,
@@ -1337,11 +1586,13 @@ window.DevCorpUI = (function () {
     openProductCreator,
     openNewGameModal,
     openEmployeeModal,
+    openQuickHireModal,
     openReleaseModal,
     openOfficeShopModal,
     openKeynoteModal,
     openAboutModal,
     openSettingsModal,
+    openResetConfirmModal,
     showMainMenu,
     hideMainMenu,
     changeLanguage(code) {
@@ -1353,6 +1604,19 @@ window.DevCorpUI = (function () {
       renderActiveTab();
       const menuVisible = !document.getElementById('main-menu')?.classList.contains('hidden');
       if (menuVisible) showMainMenu();
+    },
+    setAnimations(enabled) {
+      const on = !!enabled;
+      document.body.classList.toggle('no-anim', !on);
+      const hudBtn = document.getElementById('btn-anim');
+      if (hudBtn) hudBtn.classList.toggle('is-off', !on);
+      if (window.DevCorpOffice && window.DevCorpOffice.setAnimations) {
+        window.DevCorpOffice.setAnimations(on);
+      }
+      try { localStorage.setItem('devcorp_anim_v1', on ? '1' : '0'); } catch (e) {}
+    },
+    areAnimationsEnabled() {
+      return !document.body.classList.contains('no-anim');
     },
     setEcoMode(enabled) {
       document.body.classList.toggle('eco-mode', !!enabled);
@@ -1460,12 +1724,25 @@ window.DevCorpUI = (function () {
         showToast(res.reason, 'warning');
       }
     },
-    hireCand(id) {
-      const res = window.DevCorpSim.hireCandidate(id);
+    hireCand(id, deskIndex = null) {
+      const res = window.DevCorpSim.hireCandidate(id, deskIndex);
       if (res.ok) {
         window.DevCorpAudio?.hire();
         showToast(res.employee.name, 'positive');
         renderStaffTab();
+        renderHUD();
+      } else {
+        window.DevCorpAudio?.alert();
+        showToast(res.reason, 'warning');
+      }
+    },
+    quickHireCand(id, deskIndex = null) {
+      const res = window.DevCorpSim.hireCandidate(id, deskIndex);
+      if (res.ok) {
+        window.DevCorpAudio?.hire();
+        showToast(res.employee.name, 'positive');
+        closeModal();
+        renderOfficeOverlay();
         renderHUD();
       } else {
         window.DevCorpAudio?.alert();
@@ -1539,6 +1816,7 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.buyOfficeItem(id);
       if (res.ok) {
         window.DevCorpAudio?.hire();
+        window.DevCorpOffice?.triggerCelebration('#fbbf24');
         openOfficeShopModal();
         renderHUD();
       } else {
@@ -1561,6 +1839,7 @@ window.DevCorpUI = (function () {
       const res = window.DevCorpSim.launchIPO(25);
       if (res.ok) {
         window.DevCorpAudio?.release();
+        window.DevCorpOffice?.triggerCelebration('#34d399');
         showToast(`+${fmtMoney(res.raised)}!`, 'positive');
         renderFinanceTab();
         renderHUD();
@@ -1572,8 +1851,12 @@ window.DevCorpUI = (function () {
     buyRival(compId) {
       const res = window.DevCorpSim.buyCompetitorShares(compId);
       if (res.ok) {
-        if (res.acquired) window.DevCorpAudio?.release();
-        else window.DevCorpAudio?.cash();
+        if (res.acquired) {
+          window.DevCorpAudio?.release();
+          window.DevCorpOffice?.triggerCelebration('#c084fc');
+        } else {
+          window.DevCorpAudio?.cash();
+        }
         renderFinanceTab();
         renderHUD();
       } else {

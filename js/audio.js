@@ -280,6 +280,24 @@ window.DevCorpAudio = (function () {
     unlockAndStartMusic() {
       startMusicIfReady();
     },
+    pauseForBackground() {
+      if (stepTimer) {
+        clearInterval(stepTimer);
+        stepTimer = null;
+      }
+      if (ctx && ctx.state === 'running') {
+        ctx.suspend().catch(() => {});
+      }
+    },
+    resumeFromBackground() {
+      if (ctx && ctx.state === 'suspended' && (musicEnabled || sfxEnabled)) {
+        ctx.resume().then(() => {
+          if (musicEnabled && musicStarted && !stepTimer) restartSequencer();
+        }).catch(() => {});
+      } else if (musicEnabled && musicStarted && !stepTimer) {
+        restartSequencer();
+      }
+    },
     click() {
       startMusicIfReady();
       playTone(620, 0.05, 'triangle', 0.04);

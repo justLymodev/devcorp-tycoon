@@ -8,11 +8,43 @@ window.addEventListener('DOMContentLoaded', () => {
   const I18n = window.DevCorpI18n;
   if (I18n) I18n.applyStaticDOM();
 
-  // Инициализация Canvas офиса
+  // Инициализация Canvas офиса (включая быстрый найм по столу и индикатор зума)
   const canvas = document.getElementById('office-canvas');
+  const zoomResetBtn = document.getElementById('btn-zoom-reset');
+  let forceNextOfficeFrame = false;
   Office.init(canvas, {
     onSelectEmployee: (empId) => UI.openEmployeeModal(empId),
-    onClickEmptyDesk: () => UI.switchTab('staff')
+    onClickEmptyDesk: (deskIdx) => UI.openQuickHireModal(deskIdx),
+    onZoomChange: (z) => {
+      forceNextOfficeFrame = true;
+      if (zoomResetBtn) zoomResetBtn.textContent = `${Math.round(z * 100)}%`;
+    }
+  });
+
+  document.getElementById('btn-zoom-in')?.addEventListener('click', () => {
+    Audio.click();
+    Office.zoomBy(0.25);
+  });
+  document.getElementById('btn-zoom-out')?.addEventListener('click', () => {
+    Audio.click();
+    Office.zoomBy(-0.25);
+  });
+  zoomResetBtn?.addEventListener('click', () => {
+    Audio.click();
+    Office.resetView();
+  });
+
+  document.getElementById('hud-company')?.addEventListener('click', () => {
+    Audio.click();
+    UI.switchTab('office');
+  });
+
+  document.getElementById('feed-header-toggle')?.addEventListener('click', () => {
+    const lay = document.getElementById('office-layout');
+    const btn = document.getElementById('btn-feed-expand');
+    if (!lay) return;
+    const expanded = lay.classList.toggle('feed-expanded');
+    if (btn) btn.textContent = expanded ? '⤡' : '⤢';
   });
 
   // Навигация
@@ -52,7 +84,8 @@ window.addEventListener('DOMContentLoaded', () => {
     const res = Sim.upgradeOffice();
     if (res.ok) {
       Audio.release();
-      UI.showToast('Офис успешно расширен!', 'positive');
+      Office.triggerCelebration(Sim.getState()?.company?.color || '#38bdf8');
+      UI.showToast(I18n ? I18n.t('toastOfficeUpgraded') : 'Офис успешно расширен!', 'positive');
       UI.renderHUD();
       UI.renderActiveTab();
     } else {
@@ -65,16 +98,28 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-refresh-candidates').addEventListener('click', () => {
     if (Sim.refreshCandidates(false)) {
       Audio.click();
-      UI.showToast('Список кандидатов обновлён!', 'info');
+      UI.showToast(I18n ? I18n.t('toastCandRefreshed') : 'Список кандидатов обновлён!', 'info');
       UI.renderActiveTab();
       UI.renderHUD();
     } else {
       Audio.alert();
-      UI.showToast('Не хватает $500 на поиск кандидатов.', 'warning');
+      UI.showToast(I18n ? I18n.t('toastCandNoMoney') : 'Не хватает $600 на поиск кандидатов.', 'warning');
     }
   });
 
-  // Звуковые эффекты и фоновая музыка
+  // Анимации, звуковые эффекты и фоновая музыка
+  const animBtn = document.getElementById('btn-anim');
+  if (animBtn) {
+    animBtn.addEventListener('click', () => {
+      const next = !UI.areAnimationsEnabled();
+      UI.setAnimations(next);
+      Audio.click();
+      const label = I18n ? I18n.t('setAnimTitle') : '✨ Анимации';
+      const stateTxt = I18n ? I18n.t(next ? 'on' : 'off') : (next ? 'ВКЛ' : 'ВЫКЛ');
+      UI.showToast(`${label}: ${stateTxt}`, 'info');
+    });
+  }
+
   const soundBtn = document.getElementById('btn-sound');
   soundBtn.addEventListener('click', () => {
     const next = !Audio.isEnabled();
@@ -107,8 +152,13 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Восстанавливаем режим оптимизации
+  // Восстанавливаем настройки анимаций и оптимизации
   try {
+    if (localStorage.getItem('devcorp_anim_v1') === '0') {
+      UI.setAnimations(false);
+    } else {
+      UI.setAnimations(true);
+    }
     if (localStorage.getItem('devcorp_eco_mode_v1') === '1') {
       UI.setEcoMode(true);
     }
@@ -137,6 +187,9 @@ window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (Sim.getState()) Sim.saveGame();
+      if (Audio.pauseForBackground) Audio.pauseForBackground();
+    } else {
+      if (Audio.resumeFromBackground) Audio.resumeFromBackground();
     }
   });
 
@@ -162,7 +215,7 @@ window.addEventListener('DOMContentLoaded', () => {
         <button class="btn btn-secondary" onclick="window.DevCorpUI.openAboutModal();">${tr('btnAbout', '💎 Об игре')}</button>
         <button class="btn btn-secondary" onclick="window.DevCorpUI.closeModal(); window.DevCorpSim.setSpeed(0); window.DevCorpUI.showMainMenu();">${tr('menuMainBtn', '🏠 В главное меню')}</button>
         <button class="btn btn-secondary" onclick="window.DevCorpUI.openNewGameModal(true);">${tr('btnNewCompany', '🏢 Новая компания')}</button>
-        <button class="btn btn-danger" onclick="if(confirm('${tr('menuResetConfirm', 'Сбросить?')}')){window.DevCorpSim.deleteSave(); location.reload();}">${tr('menuResetBtn', '🗑️ Сбросить')}</button>
+        <button class="btn btn-danger" onclick="window.DevCorpUI.openResetConfirmModal();">${tr('menuResetBtn', '🗑️ Сбросить')}</button>
       </div>
       <p class="muted" style="margin-top:14px; font-size:0.8rem;">${tr('menuHotkeys', '')}</p>
     `, 'narrow');
@@ -175,7 +228,8 @@ window.addEventListener('DOMContentLoaded', () => {
       UI.hideMainMenu();
       UI.renderHUD();
       UI.renderActiveTab();
-      UI.showToast(`С возвращением в ${Sim.getState().company.name}!`, 'info');
+      const name = Sim.getState().company.name;
+      UI.showToast(I18n ? I18n.t('toastWelcomeBack', { name }) : `С возвращением в ${name}!`, 'info');
     }
   });
   document.getElementById('menu-new-btn').addEventListener('click', () => {
@@ -225,13 +279,16 @@ window.addEventListener('DOMContentLoaded', () => {
 
   Sim.on('researchCompleted', (tech) => {
     Audio.researchDone();
-    UI.showToast(`Исследование завершено: ${tech.icon} ${tech.name}!`, 'positive');
+    Office.triggerCelebration('#c084fc');
+    const tName = I18n ? I18n.td('TECH_TREE', tech.id, 'name', tech.name) : tech.name;
+    UI.showToast(I18n ? I18n.t('toastResearchDone', { icon: tech.icon, name: tName }) : `Исследование завершено: ${tech.icon} ${tName}!`, 'positive');
     UI.renderHUD();
     UI.renderActiveTab();
   });
 
   Sim.on('productReleased', (product) => {
     Audio.release();
+    Office.triggerCelebration(product.deviceColor || '#38bdf8');
     Sim.setSpeed(0);
     UI.renderHUD();
     UI.renderActiveTab();
@@ -281,17 +338,20 @@ window.addEventListener('DOMContentLoaded', () => {
     UI.showMainMenu();
   }
 
-  // Главный цикл (60 FPS или 24 FPS в режиме оптимизации)
+  // Адаптивный игровой цикл (высокая скорость на Android, минимум нагрузки на паузе и под модалками)
   let lastTime = performance.now();
   let lastRenderTime = performance.now();
   let dayAccumulator = 0;
+  const menuEl = document.getElementById('main-menu');
+  const modalBackdropEl = document.getElementById('modal-backdrop');
+  const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 
   function loop(now) {
     const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
 
     const st = Sim.getState();
-    const menuVisible = !document.getElementById('main-menu')?.classList.contains('hidden');
+    const menuVisible = !menuEl?.classList.contains('hidden');
     if (st && !menuVisible && !document.hidden) {
       if (st.speed > 0) {
         const dayInterval = st.speed === 4 ? 0.16 : st.speed === 2 ? 0.36 : 0.72;
@@ -305,8 +365,21 @@ window.addEventListener('DOMContentLoaded', () => {
       }
 
       Office.update(dt, st);
-      if (UI.getCurrentTab() === 'office') {
-        const minFrameMs = Office.isEcoMode() ? 42 : 0; // ~24 FPS в эконом-режиме
+      const modalOpen = !modalBackdropEl?.classList.contains('hidden');
+      if (UI.getCurrentTab() === 'office' && !modalOpen) {
+        let minFrameMs = 0;
+        if (forceNextOfficeFrame) {
+          forceNextOfficeFrame = false;
+          minFrameMs = 0;
+        } else if (Office.isEcoMode()) {
+          minFrameMs = 45; // ~22 FPS в эконом-режиме
+        } else if (!Office.areAnimationsEnabled() && !Office.hasDynamicMotion(st)) {
+          minFrameMs = 220; // без анимаций в простое почти не нагружаем CPU
+        } else if (st.speed === 0 && !Office.hasDynamicMotion(st)) {
+          minFrameMs = 90; // ~11 FPS на паузе без движения
+        } else if (isTouchDevice) {
+          minFrameMs = 33; // ~30 FPS на телефонах (ровно и бережёт батарею)
+        }
         if (now - lastRenderTime >= minFrameMs) {
           lastRenderTime = now;
           Office.render(st, now / 1000);

@@ -293,13 +293,13 @@ window.DevCorpSim = (function () {
   }
 
   function buyOfficeItem(itemId) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
-    if (state.officeItems.includes(itemId)) return { ok: false, reason: 'Уже куплено' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
+    if (state.officeItems.includes(itemId)) return { ok: false, reason: tr('simAlreadyOwned') };
     const item = DATA.OFFICE_SHOP.find(x => x.id === itemId);
-    if (!item) return { ok: false, reason: 'Предмет не найден' };
+    if (!item) return { ok: false, reason: tr('simItemNotFound') };
     if (state.officeLevel < item.minOfficeLevel) {
       const reqOff = DATA.OFFICE_LEVELS[item.minOfficeLevel];
-      return { ok: false, reason: `Требуется офис: ${reqOff.name}` };
+      return { ok: false, reason: tr('simNeedOffice', { name: td('OFFICE_LEVELS', reqOff.level, 'name', reqOff.name) }) };
     }
     if (state.money < item.cost) return { ok: false, reason: tr('simNeedMoney', { amt: '$' + item.cost.toLocaleString('en-US') }) };
 
@@ -341,7 +341,7 @@ window.DevCorpSim = (function () {
   }
 
   // Персонал
-  function hireCandidate(candidateId) {
+  function hireCandidate(candidateId, preferredDesk = null) {
     if (!state) return { ok: false, reason: tr('simNoGame') };
     const office = DATA.OFFICE_LEVELS[state.officeLevel];
     if (state.staff.length >= office.maxStaff) {
@@ -358,14 +358,27 @@ window.DevCorpSim = (function () {
 
     const usedDesks = new Set(state.staff.map(s => s.deskIndex));
     let freeDesk = 0;
-    while (usedDesks.has(freeDesk)) freeDesk++;
+    if (
+      typeof preferredDesk === 'number' &&
+      preferredDesk >= 0 &&
+      preferredDesk < office.maxStaff &&
+      !usedDesks.has(preferredDesk)
+    ) {
+      freeDesk = preferredDesk;
+    } else {
+      while (usedDesks.has(freeDesk)) freeDesk++;
+    }
     cand.deskIndex = freeDesk;
 
     state.staff.push(cand);
     state.candidates.splice(idx, 1);
     state.candidates.push(generateCandidate((state.reputation || 10) / 110));
 
-    addLog(`Нанят ${DATA.ROLES[cand.role].name}: ${cand.name} (${cand.tier})`, 'positive');
+    addLog(tr('logHired', {
+      role: td('ROLES', cand.role, 'name', DATA.ROLES[cand.role].name),
+      name: cand.name,
+      tier: td('EMP_TIERS', cand.tier, 'name', cand.tier)
+    }), 'positive');
     emit('staffChanged');
     emit('stateChanged');
     return { ok: true, employee: cand };
@@ -377,18 +390,18 @@ window.DevCorpSim = (function () {
     if (idx === -1) return false;
     const emp = state.staff[idx];
     state.staff.splice(idx, 1);
-    addLog(`Уволен сотрудник: ${emp.name}`, 'warning');
+    addLog(tr('logFired', { name: emp.name }), 'warning');
     emit('staffChanged');
     emit('stateChanged');
     return true;
   }
 
   function trainEmployee(empId) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
     const emp = state.staff.find(s => s.id === empId);
-    if (!emp) return { ok: false, reason: 'Сотрудник не найден' };
+    if (!emp) return { ok: false, reason: tr('simNotFound') };
     const cost = 1800 + emp.level * 700;
-    if (state.money < cost) return { ok: false, reason: `Не хватает $${cost.toLocaleString()}` };
+    if (state.money < cost) return { ok: false, reason: tr('simNeedMoney', { amt: '$' + cost.toLocaleString('en-US') }) };
     state.money -= cost;
     state.monthStats.expenses += cost;
     const roleW = DATA.ROLES[emp.role].weights;
@@ -405,39 +418,39 @@ window.DevCorpSim = (function () {
     }
     emp.mood = clamp(emp.mood + 8, 0, 100);
     state.rp += 4;
-    addLog(`${emp.name} прошёл обучение (+навыки и +4 RP)`, 'positive');
+    addLog(tr('logTrained', { name: emp.name }), 'positive');
     emit('stateChanged');
     return { ok: true };
   }
 
   function bonusEmployee(empId) {
-    if (!state) return { ok: false, reason: 'Нет игры' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
     const emp = state.staff.find(s => s.id === empId);
-    if (!emp) return { ok: false, reason: 'Не найден' };
+    if (!emp) return { ok: false, reason: tr('simNotFound') };
     const cost = 1200;
-    if (state.money < cost) return { ok: false, reason: 'Нужно $1,200' };
+    if (state.money < cost) return { ok: false, reason: tr('simNeedMoney', { amt: '$1,200' }) };
     state.money -= cost;
     state.monthStats.expenses += cost;
     emp.mood = clamp(emp.mood + 28, 0, 100);
     emp.energy = clamp(emp.energy + 25, 0, 100);
-    addLog(`${emp.name} получил премию $1,200!`, 'positive');
+    addLog(tr('logBonus', { name: emp.name }), 'positive');
     emit('stateChanged');
     return { ok: true };
   }
 
   function upgradeOffice() {
-    if (!state) return { ok: false, reason: 'Нет игры' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
     const nextLvl = state.officeLevel + 1;
-    if (nextLvl >= DATA.OFFICE_LEVELS.length) return { ok: false, reason: 'Максимальный уровень офиса!' };
+    if (nextLvl >= DATA.OFFICE_LEVELS.length) return { ok: false, reason: tr('simMaxOffice') };
     const nextOffice = DATA.OFFICE_LEVELS[nextLvl];
     if (state.money < nextOffice.upgradeCost) {
-      return { ok: false, reason: `Нужно $${nextOffice.upgradeCost.toLocaleString()}` };
+      return { ok: false, reason: tr('simNeedMoney', { amt: '$' + nextOffice.upgradeCost.toLocaleString('en-US') }) };
     }
     state.money -= nextOffice.upgradeCost;
     state.monthStats.expenses += nextOffice.upgradeCost;
     state.officeLevel = nextLvl;
     state.reputation = clamp(state.reputation + 8, 0, 100);
-    addLog(`Офис расширен: «${nextOffice.name}» (до ${nextOffice.maxStaff} мест)!`, 'positive');
+    addLog(tr('logOfficeUpg', { name: td('OFFICE_LEVELS', nextOffice.level, 'name', nextOffice.name), max: nextOffice.maxStaff }), 'positive');
     emit('officeUpgraded', nextLvl);
     emit('stateChanged');
     return { ok: true };
@@ -461,36 +474,37 @@ window.DevCorpSim = (function () {
   }
 
   function buildOrUpgradeFactory() {
-    if (!state) return { ok: false, reason: 'Нет игры' };
+    if (!state) return { ok: false, reason: tr('simNoGame') };
     const nextLvl = state.factoryLevel + 1;
-    if (nextLvl >= DATA.FACTORY_LEVELS.length) return { ok: false, reason: 'Максимальный уровень завода!' };
+    if (nextLvl >= DATA.FACTORY_LEVELS.length) return { ok: false, reason: tr('simMaxFactory') };
     const f = DATA.FACTORY_LEVELS[nextLvl];
     if (f.reqTech && !hasTech(f.reqTech)) {
       const tech = DATA.TECH_TREE.find(t => t.id === f.reqTech);
-      return { ok: false, reason: `Сначала изучите: ${tech ? tech.name : f.reqTech}` };
+      const tName = tech ? td('TECH_TREE', tech.id, 'name', tech.name) : f.reqTech;
+      return { ok: false, reason: tr('simStudyFirst', { name: tName }) };
     }
     if (state.money < f.buildCost) {
-      return { ok: false, reason: `Нужно $${f.buildCost.toLocaleString()}` };
+      return { ok: false, reason: tr('simNeedMoney', { amt: '$' + f.buildCost.toLocaleString('en-US') }) };
     }
     state.money -= f.buildCost;
     state.monthStats.expenses += f.buildCost;
     state.factoryLevel = nextLvl;
     state.reputation = clamp(state.reputation + 10, 0, 100);
-    addLog(`Построено производство: ${f.name}!`, 'positive');
+    addLog(tr('logFactoryBuilt', { name: td('FACTORY_LEVELS', f.level, 'name', f.name) }), 'positive');
     emit('stateChanged');
     return { ok: true };
   }
 
   function buyFactoryUpgrade(key) {
-    if (!state || state.factoryLevel === 0) return { ok: false, reason: 'Сначала постройте свой завод!' };
-    if (state.factoryUpgrades[key]) return { ok: false, reason: 'Уже установлено' };
+    if (!state || state.factoryLevel === 0) return { ok: false, reason: tr('simNeedFactory') };
+    if (state.factoryUpgrades[key]) return { ok: false, reason: tr('simAlreadyBuilt') };
     const prices = { speed: 50000, qc: 62000, eco: 40000 };
     const cost = prices[key];
-    if (state.money < cost) return { ok: false, reason: `Нужно $${cost.toLocaleString()}` };
+    if (state.money < cost) return { ok: false, reason: tr('simNeedMoney', { amt: '$' + cost.toLocaleString('en-US') }) };
     state.money -= cost;
     state.monthStats.expenses += cost;
     state.factoryUpgrades[key] = true;
-    addLog(`Модернизация завода завершена!`, 'positive');
+    addLog(tr('logFactoryUpg'), 'positive');
     emit('stateChanged');
     return { ok: true };
   }
@@ -756,10 +770,11 @@ window.DevCorpSim = (function () {
       compPower = hasTech('pro_apps') ? 82 : hasTech('mobile_os') ? 66 : 44;
     }
 
-    // Ожидания рынка растут быстрее (конкуренты развиваются!)
+    // Ожидания рынка растут с разумным потолком для поздних лет (2025+)
     const yearDiff = Math.max(0, state.date.year - 2014);
+    const yearExpect = Math.min(10, yearDiff) * 4.4 + Math.max(0, yearDiff - 10) * 0.9;
     const activeRivalsAvgTech = state.competitors.filter(c => !c.acquired).reduce((a, c) => a + c.techLevel, 0) / Math.max(1, state.competitors.filter(c => !c.acquired).length);
-    const marketExpectation = 36 + yearDiff * 4.8 + activeRivalsAvgTech * 1.6;
+    const marketExpectation = Math.min(96, 36 + yearExpect + activeRivalsAvgTech * 1.6);
 
     const compScore = clamp((compPower / marketExpectation) * 5.2, 2.0, 6.2);
 
@@ -834,6 +849,19 @@ window.DevCorpSim = (function () {
     state.rp += gainedRP;
     state.reputation = clamp(state.reputation + (finalScore >= 7.5 ? 6 : finalScore >= 5.5 ? 2 : -3), 1, 100);
 
+    // При наличии завода часть партии отгружается предсерийно к дню релиза, чтобы старт продаж не шёл в ноль
+    let launchStock = 0;
+    let pendingUnits = 0;
+    if (proj.isSoftware) {
+      launchStock = 99999999;
+    } else if (state.factoryLevel === 0) {
+      launchStock = proj.batchSize;
+    } else {
+      const capPerDay = Math.max(50, Math.round(getFactoryCapacityPerMonth() / 28));
+      launchStock = Math.min(proj.batchSize, Math.max(200, capPerDay * 5));
+      pendingUnits = Math.max(0, proj.batchSize - launchStock);
+    }
+
     const released = {
       id: proj.id,
       name: proj.name,
@@ -853,8 +881,8 @@ window.DevCorpSim = (function () {
       releaseTotalDays: state.date.totalDays,
       retailPrice: proj.retailPrice,
       unitCost: proj.unitCost,
-      stock: proj.isSoftware ? 99999999 : (state.factoryLevel === 0 ? proj.batchSize : 0),
-      pendingFactoryUnits: proj.isSoftware ? 0 : (state.factoryLevel > 0 ? proj.batchSize : 0),
+      stock: launchStock,
+      pendingFactoryUnits: pendingUnits,
       producedTotal: proj.batchSize,
       soldTotal: 0,
       weeklySales: 0,
@@ -873,6 +901,7 @@ window.DevCorpSim = (function () {
     state.activeProject = null;
 
     addLog(tr('logRelease', { name: released.name, score: released.score, rp: gainedRP, fans: gainedFans }), finalScore >= 7.5 ? 'positive' : 'info');
+    saveGame();
     emit('productReleased', released);
     emit('stateChanged');
   }
@@ -998,6 +1027,7 @@ window.DevCorpSim = (function () {
         state.unlockedTech.push(state.activeResearch.techId);
         state.activeResearch = null;
         addLog(tr('logResDone', { icon: tech.icon, name: td('TECH_TREE', tech.id, 'name', tech.name) }), 'positive');
+        saveGame();
         emit('researchCompleted', tech);
       }
     }
@@ -1101,6 +1131,11 @@ window.DevCorpSim = (function () {
         continue;
       }
 
+      if (!prod.isSoftware && prod.stock === 0 && prod.pendingFactoryUnits > 0) {
+        prod.weeklySales = 0;
+        continue;
+      }
+
       prod.weeksOnMarket++;
       if (prod.weeksOnMarket > prod.maxWeeks) {
         prod.activeOnMarket = false;
@@ -1177,10 +1212,11 @@ window.DevCorpSim = (function () {
       factoryUpkeep = Math.round(factoryUpkeep * 0.65);
     }
 
-    // Дивиденды акционерам если вышли на IPO (если месяц в плюсе)
+    // Дивиденды акционерам если вышли на IPO (если месяц реально в плюсе с учётом завода)
     let dividends = 0;
-    if (state.ipo.isPublic && state.monthStats.salesRevenue > salaries + rent) {
-      dividends = Math.round((state.monthStats.salesRevenue - salaries - rent) * (state.ipo.sharesSoldPct / 100) * 0.25);
+    const operatingFixed = salaries + rent + factoryUpkeep;
+    if (state.ipo.isPublic && state.monthStats.salesRevenue > operatingFixed) {
+      dividends = Math.round((state.monthStats.salesRevenue - operatingFixed) * (state.ipo.sharesSoldPct / 100) * 0.25);
     }
 
     const fixedExpenses = salaries + rent + factoryUpkeep + dividends;

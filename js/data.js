@@ -57,13 +57,13 @@ window.DEVCORP_DATA = {
   OFFICE_LEVELS: [
     {
       level: 0,
-      name: 'Старый гараж',
-      maxStaff: 4,
+      name: 'Просторный гараж',
+      maxStaff: 6,
       rentPerMonth: 1100,
       upgradeCost: 0,
-      desc: 'Тесный гараж на 4 рабочих места. Отсюда начинались легенды.',
-      width: 820,
-      height: 500,
+      desc: 'Просторный гараж на 6 рабочих мест с верстаком и доской идей. Отсюда начинаются легенды.',
+      width: 900,
+      height: 580,
       floorColor: '#1b2230',
       wallColor: '#252f42',
       accentColor: '#3b82f6'
@@ -71,12 +71,12 @@ window.DEVCORP_DATA = {
     {
       level: 1,
       name: 'IT-Коворкинг',
-      maxStaff: 8,
+      maxStaff: 10,
       rentPerMonth: 3800,
       upgradeCost: 42000,
-      desc: 'Светлый открытый офис на 8 мест с кофе-зоной и переговорной.',
-      width: 920,
-      height: 540,
+      desc: 'Светлый открытый офис на 10 мест с кофе-зоной, переговорной и прототипами.',
+      width: 1040,
+      height: 640,
       floorColor: '#192334',
       wallColor: '#24344d',
       accentColor: '#06b6d4'
@@ -84,12 +84,12 @@ window.DEVCORP_DATA = {
     {
       level: 2,
       name: 'Этаж в Технопарке',
-      maxStaff: 14,
+      maxStaff: 16,
       rentPerMonth: 9800,
       upgradeCost: 165000,
-      desc: 'Собственный этаж на 14 сотрудников, R&D-зона и серверная.',
-      width: 1040,
-      height: 600,
+      desc: 'Собственный этаж на 16 сотрудников, R&D-зона, переговорная и серверная.',
+      width: 1180,
+      height: 720,
       floorColor: '#172030',
       wallColor: '#25334a',
       accentColor: '#8b5cf6'
@@ -97,15 +97,28 @@ window.DEVCORP_DATA = {
     {
       level: 3,
       name: 'Кампус DevCorp HQ',
-      maxStaff: 22,
+      maxStaff: 24,
       rentPerMonth: 26000,
       upgradeCost: 540000,
-      desc: 'Футуристичная штаб-квартира на 22 специалиста мировой величины.',
-      width: 1160,
-      height: 660,
+      desc: 'Футуристичная штаб-квартира на 24 специалиста мирового уровня.',
+      width: 1320,
+      height: 800,
       floorColor: '#141d2b',
       wallColor: '#1f2e45',
       accentColor: '#10b981'
+    },
+    {
+      level: 4,
+      name: 'Мега-кампус Технополис',
+      maxStaff: 32,
+      rentPerMonth: 58000,
+      upgradeCost: 1450000,
+      desc: 'Гигантский двухкрылый техно-кампус на 32 рабочих места, лаборатории и серверный центр.',
+      width: 1460,
+      height: 880,
+      floorColor: '#121b2b',
+      wallColor: '#1e304b',
+      accentColor: '#38bdf8'
     }
   ],
 
@@ -164,6 +177,24 @@ window.DEVCORP_DATA = {
       minOfficeLevel: 2,
       desc: 'Офисный талисман: +0.35 RP каждый день и +25% престижа бренда!',
       buff: { bonusRP: 0.35 }
+    },
+    {
+      id: 'vr_lounge',
+      name: 'VR-зона релакса и тестов',
+      icon: '🥽',
+      cost: 115000,
+      minOfficeLevel: 3,
+      desc: '+25% к настроению и +15% к очкам Дизайна продуктов.',
+      buff: { moodBonus: 0.25, designMult: 1.15 }
+    },
+    {
+      id: 'quantum_lab',
+      name: 'Квантовый стенд R&D',
+      icon: '⚛️',
+      cost: 195000,
+      minOfficeLevel: 4,
+      desc: 'Уникальный научный комплекс: +0.85 RP/день и +20% к Коду и Железу!',
+      buff: { bonusRP: 0.85, codeMult: 1.2, hardwareMult: 1.2 }
     }
   ],
 

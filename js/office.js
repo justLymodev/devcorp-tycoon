@@ -1,31 +1,102 @@
-// Анимированный 2.5D-вид живого офиса DevCorp Tycoon на HTML5 Canvas
+// Чёткий 2.5D-вид расширенного офиса DevCorp Tycoon на HTML5 Canvas (HiDPI, зум/панорама, без блюра)
 window.DevCorpOffice = (function () {
   const DATA = window.DEVCORP_DATA;
 
   let canvas = null;
   let ctx = null;
-  let agents = new Map(); // id -> { x, y, targetX, targetY, state, timer, bob, facing }
+  let agents = new Map();
   let particles = [];
+  let confetti = [];
   let hoveredEmpId = null;
   let hoveredEmptyDesk = -1;
   let onSelectEmployee = null;
   let onClickEmptyDesk = null;
+  let onZoomChange = null;
   let cachedLogoSrc = null;
   let cachedLogoImg = null;
   let ecoMode = false;
+  let animationsEnabled = true;
+  let lastClickTime = 0;
 
-  // Offscreen кэш статичного фона офиса для максимальной производительности (60 FPS)
+  // Камера: зум и панорама
+  let userZoom = 1.0;
+  let panX = 0;
+  let panY = 0;
+  let activePointers = new Map();
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1.0;
+  let dragStart = null;
+  let movedSinceDown = false;
+  let lastOrientationPortrait = null;
+
+  // Offscreen-кэши высокого разрешения (без мыла на телефонах и при зуме)
   let staticCanvas = null;
   let staticKey = '';
-  let ambientMotes = Array.from({ length: 18 }, (_, i) => ({
-    x: (i * 137) % 1000,
+  const labelWidthCache = new Map();
+  const emojiSpriteCache = new Map();
+
+  let ambientMotes = Array.from({ length: 14 }, (_, i) => ({
+    x: (i * 151) % 1000,
     y: 80 + ((i * 89) % 420),
-    r: 1.2 + (i % 3) * 0.6,
+    r: 1.4 + (i % 3) * 0.5,
     sp: 8 + (i % 5) * 4,
     phase: i * 0.9
   }));
 
-  let transform = { scale: 1, offsetX: 0, offsetY: 0, worldW: 820, worldH: 500 };
+  let transform = { scale: 1, offsetX: 0, offsetY: 0, worldW: 900, worldH: 580 };
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function isPortraitViewport() {
+    if (!canvas || !canvas.parentElement) return false;
+    const cw = canvas.parentElement.clientWidth;
+    const ch = canvas.parentElement.clientHeight;
+    return cw > 0 && ch > 0 && cw < ch * 1.15;
+  }
+
+  function notifyZoom() {
+    if (onZoomChange) onZoomChange(userZoom);
+  }
+
+  function clampPan(cw, ch, layout) {
+    const baseScale = Math.min((cw - 16) / layout.W, (ch - 16) / layout.H);
+    const effScale = baseScale * userZoom;
+    const worldScreenW = layout.W * effScale;
+    const worldScreenH = layout.H * effScale;
+    const maxPanX = Math.max(0, (worldScreenW - cw) * 0.5 + 48);
+    const maxPanY = Math.max(0, (worldScreenH - ch) * 0.5 + 48);
+    panX = clamp(panX, -maxPanX, maxPanX);
+    panY = clamp(panY, -maxPanY, maxPanY);
+  }
+
+  function setZoom(nextZoom) {
+    userZoom = clamp(Number(nextZoom) || 1, 1.0, 2.35);
+    if (userZoom <= 1.02) {
+      userZoom = 1.0;
+      panX = 0;
+      panY = 0;
+    } else if (canvas && canvas.parentElement) {
+      const state = window.DevCorpSim?.getState();
+      if (state) {
+        const layout = getLayout(state.officeLevel, isPortraitViewport());
+        clampPan(canvas.parentElement.clientWidth, canvas.parentElement.clientHeight, layout);
+      }
+    }
+    notifyZoom();
+  }
+
+  function zoomBy(delta) {
+    setZoom(userZoom + delta);
+  }
+
+  function resetView() {
+    userZoom = 1.0;
+    panX = 0;
+    panY = 0;
+    notifyZoom();
+  }
 
   function getCachedLogo(dataUrl) {
     if (!dataUrl) return null;
@@ -38,16 +109,87 @@ window.DevCorpOffice = (function () {
     return cachedLogoImg && cachedLogoImg.complete ? cachedLogoImg : null;
   }
 
+  function getEmojiSprite(emoji, px = 22) {
+    const key = `${emoji}|${px}`;
+    let spr = emojiSpriteCache.get(key);
+    if (!spr) {
+      const sprScale = 2.5;
+      const logical = px + 8;
+      const c = document.createElement('canvas');
+      c.width = Math.round(logical * sprScale);
+      c.height = Math.round(logical * sprScale);
+      const sc = c.getContext('2d');
+      sc.scale(sprScale, sprScale);
+      sc.font = `${px}px sans-serif`;
+      sc.textAlign = 'center';
+      sc.textBaseline = 'middle';
+      sc.fillText(emoji, logical / 2, logical / 2 + 1);
+      spr = { canvas: c, size: logical };
+      emojiSpriteCache.set(key, spr);
+    }
+    return spr;
+  }
+
   function init(canvasEl, callbacks = {}) {
     canvas = canvasEl;
     ctx = canvas.getContext('2d', { alpha: false });
     onSelectEmployee = callbacks.onSelectEmployee || (() => {});
     onClickEmptyDesk = callbacks.onClickEmptyDesk || (() => {});
+    onZoomChange = callbacks.onZoomChange || null;
 
     canvas.addEventListener('mousemove', handleMouseMove);
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch') handleMouseMove(e);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        pinchStartZoom = userZoom;
+        movedSinceDown = true;
+      } else if (activePointers.size === 1) {
+        movedSinceDown = false;
+        dragStart = { x: e.clientX, y: e.clientY, panX, panY };
+        if (e.pointerType === 'touch') hitTestAt(e.clientX, e.clientY, true);
+      }
     });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (pinchStartDist > 12) {
+          setZoom(pinchStartZoom * (dist / pinchStartDist));
+          movedSinceDown = true;
+        }
+      } else if (activePointers.size === 1 && dragStart && userZoom > 1.02) {
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        if (Math.hypot(dx, dy) > 6) {
+          movedSinceDown = true;
+          panX = dragStart.panX + dx;
+          panY = dragStart.panY + dy;
+          const st = window.DevCorpSim?.getState();
+          if (st && canvas.parentElement) {
+            clampPan(canvas.parentElement.clientWidth, canvas.parentElement.clientHeight, getLayout(st.officeLevel, isPortraitViewport()));
+          }
+        }
+      }
+    });
+
+    const clearPointer = (e) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) pinchStartDist = 0;
+      if (activePointers.size === 0) dragStart = null;
+    };
+    canvas.addEventListener('pointerup', clearPointer);
+    canvas.addEventListener('pointercancel', clearPointer);
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoomBy(e.deltaY < 0 ? 0.18 : -0.18);
+    }, { passive: false });
+
     canvas.addEventListener('click', handleClick);
     canvas.addEventListener('mouseleave', () => {
       hoveredEmpId = null;
@@ -56,34 +198,78 @@ window.DevCorpOffice = (function () {
     });
   }
 
-  function getLayout(level) {
+  function getLayout(level, portrait = isPortraitViewport()) {
     const info = DATA.OFFICE_LEVELS[level] || DATA.OFFICE_LEVELS[0];
-    const W = info.width;
-    const H = info.height;
-
     const desks = [];
-    const cols = level === 0 ? 2 : level === 1 ? 4 : level === 2 ? 5 : 6;
-    const startX = level === 0 ? 230 : 190;
-    const startY = 145;
-    const gapX = level >= 2 ? 148 : 155;
-    const gapY = level >= 2 ? 115 : 130;
+
+    if (portrait) {
+      const specs = [
+        { W: 500, H: 760, cols: 2, startX: 155, gapX: 190, startY: 268, gapY: 138 },
+        { W: 580, H: 860, cols: 3, startX: 126, gapX: 164, startY: 262, gapY: 128 },
+        { W: 640, H: 940, cols: 4, startX: 115, gapX: 136, startY: 256, gapY: 134 },
+        { W: 720, H: 1020, cols: 4, startX: 128, gapX: 154, startY: 244, gapY: 114 },
+        { W: 780, H: 1080, cols: 4, startX: 138, gapX: 168, startY: 232, gapY: 94 }
+      ];
+      const sp = specs[level] || specs[specs.length - 1];
+      const { W, H, cols, startX, gapX, startY, gapY } = sp;
+
+      for (let i = 0; i < info.maxStaff; i++) {
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        desks.push({ index: i, x: startX + c * gapX, y: startY + r * gapY });
+      }
+
+      const botY = H - 56;
+      return {
+        info, W, H, portrait: true, cols, desks,
+        ceoDesk: { x: 96, y: 134 },
+        boardSpot: { x: Math.round(W * 0.5), y: 126 },
+        coffeeSpot: { x: W - 82, y: 134 },
+        workbenchSpot: { x: 100, y: botY },
+        printerSpot: { x: Math.round(W * 0.34), y: botY },
+        pingpongSpot: { x: Math.round(W * 0.56), y: botY },
+        loungeSpot: { x: W - 86, y: botY },
+        serverSpot: { x: Math.round(W * 0.69), y: 134 },
+        aquariumSpot: { x: Math.round(W * 0.33), y: 134 },
+        vrSpot: { x: Math.round(W * 0.76), y: botY },
+        quantumSpot: { x: Math.round(W * 0.50), y: 146 },
+        robodogHome: { x: Math.round(W * 0.44), y: botY - 10 }
+      };
+    }
+
+    // Альбомная раскладка для десктопа / планшета (равномерное заполнение без пустых полос)
+    const specs = [
+      { W: 900, H: 560, cols: 3, startX: 300, gapX: 165, startY: 168, gapY: 145 },
+      { W: 1040, H: 620, cols: 5, startX: 255, gapX: 148, startY: 170, gapY: 145 },
+      { W: 1180, H: 700, cols: 4, startX: 270, gapX: 175, startY: 165, gapY: 126 },
+      { W: 1320, H: 780, cols: 6, startX: 255, gapX: 152, startY: 170, gapY: 134 },
+      { W: 1460, H: 860, cols: 8, startX: 240, gapX: 136, startY: 170, gapY: 140 }
+    ];
+    const sp = specs[level] || specs[specs.length - 1];
+    const { W, H, cols, startX, gapX, startY, gapY } = sp;
 
     for (let i = 0; i < info.maxStaff; i++) {
       const r = Math.floor(i / cols);
       const c = i % cols;
-      desks.push({
-        index: i,
-        x: startX + c * gapX,
-        y: startY + r * gapY
-      });
+      const aisleExtra = level === 4 && c >= 4 ? 42 : 0;
+      desks.push({ index: i, x: startX + c * gapX + aisleExtra, y: startY + r * gapY });
     }
 
-    const ceoDesk = { x: 92, y: 145 };
-    const coffeeSpot = { x: W - 95, y: 120 };
-    const loungeSpot = { x: W - 110, y: H - 105 };
-    const boardSpot = { x: Math.round(W * 0.5), y: 82 };
-
-    return { info, W, H, desks, ceoDesk, coffeeSpot, loungeSpot, boardSpot };
+    return {
+      info, W, H, portrait: false, cols, desks,
+      ceoDesk: { x: 108, y: 165 },
+      boardSpot: { x: Math.round(W * 0.52), y: 90 },
+      coffeeSpot: { x: W - 90, y: 145 },
+      workbenchSpot: { x: 108, y: 315 },
+      printerSpot: { x: 108, y: 425 },
+      pingpongSpot: { x: W - 95, y: Math.round(H * 0.52) },
+      loungeSpot: { x: W - 108, y: H - 82 },
+      serverSpot: { x: 64, y: H - 108 },
+      aquariumSpot: { x: Math.round(W * 0.5), y: H - 64 },
+      vrSpot: { x: Math.round(W * 0.30), y: H - 72 },
+      quantumSpot: { x: Math.round(W * 0.72), y: H - 74 },
+      robodogHome: { x: Math.round(W * 0.40), y: H - 72 }
+    };
   }
 
   function screenToWorld(clientX, clientY) {
@@ -96,42 +282,58 @@ window.DevCorpOffice = (function () {
     };
   }
 
-  function handleMouseMove(e) {
-    const state = window.DevCorpSim.getState();
+  function hitTestAt(clientX, clientY, isTouch = false) {
+    const state = window.DevCorpSim?.getState();
     if (!state) return;
-    const layout = getLayout(state.officeLevel);
-    const pt = screenToWorld(e.clientX, e.clientY);
+    const layout = getLayout(state.officeLevel, isPortraitViewport());
+    const pt = screenToWorld(clientX, clientY);
+    const hitR = isTouch ? 36 : 26;
 
     hoveredEmpId = null;
     hoveredEmptyDesk = -1;
 
-    // Проверка наведения на сотрудника
     for (const [id, ag] of agents.entries()) {
       if (id === '__CEO__') continue;
       const dx = pt.x - ag.x;
-      const dy = pt.y - (ag.y - 12);
-      if (dx * dx + dy * dy < 24 * 24) {
+      const dy = pt.y - (ag.y - 10);
+      if (dx * dx + dy * dy < hitR * hitR) {
         hoveredEmpId = id;
         canvas.style.cursor = 'pointer';
         return;
       }
     }
 
-    // Проверка наведения на пустой стол
     const occupied = new Set(state.staff.map(s => s.deskIndex));
+    const padX = isTouch ? 50 : 44;
+    const padYTop = isTouch ? 30 : 24;
+    const padYBot = isTouch ? 46 : 36;
     for (const d of layout.desks) {
       if (occupied.has(d.index)) continue;
-      if (pt.x >= d.x - 42 && pt.x <= d.x + 42 && pt.y >= d.y - 24 && pt.y <= d.y + 34) {
+      if (pt.x >= d.x - padX && pt.x <= d.x + padX && pt.y >= d.y - padYTop && pt.y <= d.y + padYBot) {
         hoveredEmptyDesk = d.index;
         canvas.style.cursor = 'pointer';
         return;
       }
     }
 
-    canvas.style.cursor = 'default';
+    canvas.style.cursor = userZoom > 1.02 ? 'grab' : 'default';
   }
 
-  function handleClick() {
+  function handleMouseMove(e) {
+    if (activePointers.size === 0) hitTestAt(e.clientX, e.clientY, false);
+  }
+
+  function handleClick(e) {
+    if (movedSinceDown) {
+      movedSinceDown = false;
+      return;
+    }
+    const now = performance.now();
+    if (now - lastClickTime < 120) return;
+    lastClickTime = now;
+
+    hitTestAt(e.clientX, e.clientY, e.pointerType === 'touch' || ('ontouchstart' in window));
+
     if (hoveredEmpId) {
       window.DevCorpAudio?.click();
       onSelectEmployee(hoveredEmpId);
@@ -142,16 +344,41 @@ window.DevCorpOffice = (function () {
   }
 
   function spawnParticle(x, y, text, color = '#60a5fa') {
-    if (particles.length > 40) particles.shift();
+    if (!animationsEnabled) return;
+    if (particles.length > 30) particles.shift();
     particles.push({
-      x: x + (Math.random() * 16 - 8),
+      x: x + (Math.random() * 14 - 7),
       y: y - 28,
-      vy: -24 - Math.random() * 14,
-      life: 1.5,
-      maxLife: 1.5,
+      vy: -24 - Math.random() * 12,
+      life: 1.4,
+      maxLife: 1.4,
       text,
       color
     });
+  }
+
+  function triggerCelebration(accentColor = '#38bdf8') {
+    if (!animationsEnabled || ecoMode || !canvas) return;
+    const st = window.DevCorpSim?.getState();
+    const layout = getLayout(st ? st.officeLevel : 0, isPortraitViewport());
+    const cols = [accentColor, '#34d399', '#fbbf24', '#f472b6', '#a78bfa'];
+    const cx = layout.W * 0.5;
+    const cy = layout.H * 0.42;
+    for (let i = 0; i < 28; i++) {
+      const ang = (Math.PI * 2 * i) / 28 + Math.random() * 0.25;
+      const spd = 70 + Math.random() * 130;
+      confetti.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 45,
+        size: 3 + Math.random() * 3.5,
+        col: cols[i % cols.length],
+        life: 1.3 + Math.random() * 0.5,
+        maxLife: 1.6
+      });
+    }
+    if (confetti.length > 75) confetti.splice(0, confetti.length - 75);
   }
 
   function syncAgents(state, layout) {
@@ -159,6 +386,9 @@ window.DevCorpOffice = (function () {
     for (const id of agents.keys()) {
       if (!validIds.has(id)) agents.delete(id);
     }
+
+    const layoutChanged = lastOrientationPortrait !== layout.portrait;
+    if (layoutChanged) lastOrientationPortrait = layout.portrait;
 
     if (!agents.has('__CEO__')) {
       agents.set('__CEO__', {
@@ -172,11 +402,17 @@ window.DevCorpOffice = (function () {
         bob: 0,
         bubbleTimer: 1.2
       });
+    } else if (layoutChanged) {
+      const ceo = agents.get('__CEO__');
+      ceo.targetX = layout.ceoDesk.x;
+      ceo.targetY = layout.ceoDesk.y + 24;
+      ceo.x = ceo.targetX;
+      ceo.y = ceo.targetY;
     }
 
     for (const emp of state.staff) {
+      const desk = layout.desks[emp.deskIndex] || layout.desks[emp.deskIndex % layout.desks.length] || layout.desks[0];
       if (!agents.has(emp.id)) {
-        const desk = layout.desks[emp.deskIndex] || layout.desks[0];
         agents.set(emp.id, {
           id: emp.id,
           x: layout.W * 0.5,
@@ -188,40 +424,45 @@ window.DevCorpOffice = (function () {
           bob: Math.random() * Math.PI * 2,
           bubbleTimer: 1 + Math.random() * 2.5
         });
+      } else if (layoutChanged && state.speed === 0) {
+        const ag = agents.get(emp.id);
+        ag.targetX = desk.x;
+        ag.targetY = desk.y + 22;
+        ag.x = ag.targetX;
+        ag.y = ag.targetY;
       }
     }
   }
 
   function update(dt, state) {
     if (!state || !canvas) return;
-    const layout = getLayout(state.officeLevel);
+    const layout = getLayout(state.officeLevel, isPortraitViewport());
     syncAgents(state, layout);
 
     const speedFactor = state.speed === 0 ? 0 : state.speed === 4 ? 2.2 : state.speed === 2 ? 1.5 : 1.0;
 
-    // Обновление агентов
     for (const [id, ag] of agents.entries()) {
       const emp = id === '__CEO__' ? null : state.staff.find(s => s.id === id);
+      const deskIdx = emp ? emp.deskIndex : 0;
       const desk = id === '__CEO__'
         ? layout.ceoDesk
-        : (layout.desks[emp ? emp.deskIndex : 0] || layout.desks[0]);
+        : (layout.desks[deskIdx] || layout.desks[deskIdx % layout.desks.length] || layout.desks[0]);
 
       if (state.speed > 0) {
         ag.timer -= dt * speedFactor;
         ag.bubbleTimer -= dt * speedFactor;
       }
 
-      // Выбор цели
       if (emp && emp.energy < 24) {
         ag.mode = 'coffee';
-        ag.targetX = layout.coffeeSpot.x - 16 + (Math.random() * 10 - 5);
+        ag.targetX = layout.coffeeSpot.x - 14 + (Math.random() * 10 - 5);
         ag.targetY = layout.coffeeSpot.y + 24;
       } else if (ag.timer <= 0) {
         if (ag.mode === 'work' && Math.random() < 0.22) {
           ag.mode = Math.random() < 0.55 ? 'coffee' : 'lounge';
           const spot = ag.mode === 'coffee' ? layout.coffeeSpot : layout.loungeSpot;
-          ag.targetX = spot.x - 15 + (Math.random() * 24 - 12);
-          ag.targetY = spot.y + 22 + (Math.random() * 12 - 6);
+          ag.targetX = spot.x - 14 + (Math.random() * 22 - 11);
+          ag.targetY = spot.y + 20 + (Math.random() * 10 - 5);
           ag.timer = 2.5 + Math.random() * 2.5;
         } else {
           ag.mode = 'work';
@@ -234,25 +475,29 @@ window.DevCorpOffice = (function () {
         ag.targetY = desk.y + 22;
       }
 
-      // Движение
       const dx = ag.targetX - ag.x;
       const dy = ag.targetY - ag.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 2) {
-        const moveSpd = 95 * (state.speed === 0 ? 0.5 : speedFactor);
-        const step = Math.min(dist, moveSpd * dt);
-        ag.x += (dx / dist) * step;
-        ag.y += (dy / dist) * step;
-        ag.bob += dt * 11 * (state.speed === 0 ? 0.4 : speedFactor);
+        if (!animationsEnabled) {
+          ag.x = ag.targetX;
+          ag.y = ag.targetY;
+          ag.bob = 0;
+        } else {
+          const moveSpd = 95 * (state.speed === 0 ? 0.5 : speedFactor);
+          const step = Math.min(dist, moveSpd * dt);
+          ag.x += (dx / dist) * step;
+          ag.y += (dy / dist) * step;
+          ag.bob += dt * 11 * (state.speed === 0 ? 0.4 : speedFactor);
+        }
       } else {
         ag.bob = 0;
       }
 
-      // Всплывающие частицы работы
-      if (state.speed > 0 && dist <= 4 && ag.bubbleTimer <= 0) {
+      if (animationsEnabled && state.speed > 0 && dist <= 4 && ag.bubbleTimer <= 0) {
         const I18n = window.DevCorpI18n;
         const tr = (k, fb) => (I18n ? I18n.t(k) : fb);
-        ag.bubbleTimer = 1.8 + Math.random() * 2.4;
+        ag.bubbleTimer = 2.0 + Math.random() * 2.6;
         if (ag.mode === 'coffee') {
           spawnParticle(ag.x, ag.y, tr('bubbleEnergy', '☕ +Энергия'), '#fbbf24');
         } else if (state.activeProject) {
@@ -268,18 +513,32 @@ window.DevCorpOffice = (function () {
           spawnParticle(ag.x, ag.y, txt, col);
         } else if (state.activeResearch) {
           spawnParticle(ag.x, ag.y, '🔬 +R&D', '#c084fc');
-        } else if (Math.random() < 0.45) {
+        } else if (Math.random() < 0.4) {
           spawnParticle(ag.x, ag.y, '💡 +RP', '#a78bfa');
         }
       }
     }
 
-    // Обновление частиц
+    if (!animationsEnabled) {
+      particles.length = 0;
+      confetti.length = 0;
+      return;
+    }
+
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.y += p.vy * dt;
       p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const c = confetti[i];
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.vy += 210 * dt;
+      c.life -= dt;
+      if (c.life <= 0) confetti.splice(i, 1);
     }
   }
 
@@ -297,103 +556,242 @@ window.DevCorpOffice = (function () {
     c.closePath();
   }
 
+  function drawPlant(s, x, y, scale = 1) {
+    s.fillStyle = '#7c2d12';
+    drawRoundedRect(x - 8 * scale, y - 6 * scale, 16 * scale, 12 * scale, 3 * scale, s);
+    s.fill();
+    s.fillStyle = '#15803d';
+    s.beginPath();
+    s.arc(x - 5 * scale, y - 10 * scale, 7 * scale, 0, Math.PI * 2);
+    s.arc(x + 5 * scale, y - 10 * scale, 7 * scale, 0, Math.PI * 2);
+    s.fill();
+    s.fillStyle = '#22c55e';
+    s.beginPath();
+    s.arc(x, y - 14 * scale, 7.5 * scale, 0, Math.PI * 2);
+    s.fill();
+  }
+
+  function drawStaticDesk(s, x, y, isCEO, isHovered, isOccupied, compactLabels = false) {
+    s.fillStyle = 'rgba(0,0,0,0.38)';
+    drawRoundedRect(x - 45, y - 16, 90, 44, 9, s);
+    s.fill();
+
+    s.fillStyle = isCEO ? '#3f301e' : isHovered ? '#334155' : '#26334a';
+    s.strokeStyle = isCEO ? '#f59e0b' : isHovered ? '#60a5fa' : '#475a7d';
+    s.lineWidth = isHovered || isCEO ? 2.2 : 1.4;
+    drawRoundedRect(x - 43, y - 19, 86, 38, 8, s);
+    s.fill();
+    s.stroke();
+
+    // Монитор
+    s.fillStyle = '#0f172a';
+    drawRoundedRect(x - 20, y - 16, 40, 19, 4, s);
+    s.fill();
+    s.fillStyle = isOccupied ? (isCEO ? '#1d4ed8' : '#0f3052') : '#1e293b';
+    s.fillRect(x - 16, y - 13, 32, 13);
+
+    // Клавиатура
+    s.fillStyle = '#64748b';
+    s.fillRect(x - 12, y + 6, 24, 5);
+
+    // Стул
+    s.fillStyle = isCEO ? '#b45309' : '#334155';
+    drawRoundedRect(x - 13, y + 21, 26, 14, 5, s);
+    s.fill();
+
+    if (!isOccupied) {
+      const freeTxt = window.DevCorpI18n ? window.DevCorpI18n.t('canvasFree') : 'Свободно';
+      const hireTxt = window.DevCorpI18n ? window.DevCorpI18n.t('canvasHireHere') : '+ Нанять';
+      const lbl = isHovered ? hireTxt : freeTxt;
+      const fontPx = compactLabels ? 11.5 : 10.5;
+      s.font = `700 ${fontPx}px Inter, system-ui, sans-serif`;
+      s.textAlign = 'center';
+      const bw = s.measureText(lbl).width + 14;
+      s.fillStyle = isHovered ? 'rgba(37, 99, 235, 0.92)' : 'rgba(15, 23, 42, 0.78)';
+      drawRoundedRect(x - bw / 2, y + 38, bw, 17, 5, s);
+      s.fill();
+      s.strokeStyle = isHovered ? '#93c5fd' : 'rgba(100, 116, 139, 0.45)';
+      s.lineWidth = 1;
+      s.stroke();
+      s.fillStyle = isHovered ? '#ffffff' : '#cbd5e1';
+      s.fillText(lbl, x, y + 50);
+    }
+  }
+
   function ensureStaticLayer(state, layout) {
     const ownedKey = (state.officeItems || []).join(',');
+    const occKey = state.staff.map(s => s.deskIndex).sort((a, b) => a - b).join(',');
     const langCode = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
-    const key = `${langCode}|${state.officeLevel}|${state.company.name}|${state.company.color}|${state.company.logo}|${!!state.company.customLogoDataUrl}|${ownedKey}`;
+    const staticScale = ecoMode ? 1.5 : 2.5;
+    const key = `${staticScale}|${layout.portrait ? 'P' : 'L'}|${langCode}|${state.officeLevel}|${state.company.name}|${state.company.color}|${state.company.logo}|${!!state.company.customLogoDataUrl}|${ownedKey}|${occKey}|${hoveredEmptyDesk}`;
     if (staticCanvas && staticKey === key) return staticCanvas;
 
     if (!staticCanvas) staticCanvas = document.createElement('canvas');
-    staticCanvas.width = layout.W;
-    staticCanvas.height = layout.H;
+    staticCanvas.width = Math.round(layout.W * staticScale);
+    staticCanvas.height = Math.round(layout.H * staticScale);
     const s = staticCanvas.getContext('2d');
+    s.setTransform(staticScale, 0, 0, staticScale, 0, 0);
     s.clearRect(0, 0, layout.W, layout.H);
+    s.imageSmoothingEnabled = true;
+    s.imageSmoothingQuality = 'high';
 
-    // 1. Пол офиса и сетка плитки
+    // 1. Пол с чёткой architectural-сеткой
     s.fillStyle = layout.info.floorColor;
-    drawRoundedRect(0, 0, layout.W, layout.H, 14, s);
+    drawRoundedRect(0, 0, layout.W, layout.H, 16, s);
     s.fill();
+    s.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    s.lineWidth = 1.5;
+    s.stroke();
 
-    s.strokeStyle = 'rgba(255,255,255,0.03)';
+    s.strokeStyle = 'rgba(255,255,255,0.038)';
     s.lineWidth = 1;
     for (let gx = 40; gx < layout.W; gx += 40) {
-      s.beginPath(); s.moveTo(gx, 60); s.lineTo(gx, layout.H); s.stroke();
+      s.beginPath(); s.moveTo(gx, 66); s.lineTo(gx, layout.H - 4); s.stroke();
     }
-    for (let gy = 60; gy < layout.H; gy += 40) {
-      s.beginPath(); s.moveTo(0, gy); s.lineTo(layout.W, gy); s.stroke();
+    for (let gy = 66; gy < layout.H; gy += 40) {
+      s.beginPath(); s.moveTo(4, gy); s.lineTo(layout.W - 4, gy); s.stroke();
     }
 
-    // 2. Задняя стена и окна/ворота
-    s.fillStyle = layout.info.wallColor;
-    drawRoundedRect(0, 0, layout.W, 64, 14, s);
+    // Ковровая дорожка / зона рабочих мест
+    const minDx = Math.min(...layout.desks.map(d => d.x)) - 58;
+    const maxDx = Math.max(...layout.desks.map(d => d.x)) + 58;
+    const minDy = Math.min(...layout.desks.map(d => d.y)) - 30;
+    const maxDy = Math.max(...layout.desks.map(d => d.y)) + 58;
+    s.fillStyle = 'rgba(30, 41, 59, 0.42)';
+    s.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+    s.lineWidth = 1.2;
+    drawRoundedRect(minDx, minDy, maxDx - minDx, maxDy - minDy, 14, s);
     s.fill();
-    s.fillStyle = 'rgba(0,0,0,0.25)';
-    s.fillRect(0, 60, layout.W, 6);
+    s.stroke();
+
+    // Ковёр CEO
+    s.fillStyle = state.company.color + '22';
+    s.strokeStyle = state.company.color + '55';
+    s.lineWidth = 1.5;
+    drawRoundedRect(layout.ceoDesk.x - 58, layout.ceoDesk.y - 32, 116, 94, 12, s);
+    s.fill();
+    s.stroke();
+
+    // 2. Задняя стена + ворота / окна
+    s.fillStyle = layout.info.wallColor;
+    drawRoundedRect(0, 0, layout.W, 66, 14, s);
+    s.fill();
+    s.fillStyle = 'rgba(0,0,0,0.32)';
+    s.fillRect(0, 62, layout.W, 6);
 
     if (state.officeLevel === 0) {
+      // Ворота гаража
       s.fillStyle = '#334155';
-      drawRoundedRect(32, 10, 140, 44, 4, s);
+      drawRoundedRect(24, 10, 128, 46, 5, s);
       s.fill();
       s.strokeStyle = '#475569';
-      for (let ry = 18; ry < 50; ry += 8) {
-        s.beginPath(); s.moveTo(34, ry); s.lineTo(170, ry); s.stroke();
+      s.lineWidth = 1.2;
+      for (let ry = 18; ry < 52; ry += 8) {
+        s.beginPath(); s.moveTo(26, ry); s.lineTo(150, ry); s.stroke();
       }
+      // Доска идей справа на стене
+      s.fillStyle = '#e2e8f0';
+      drawRoundedRect(layout.W - 142, 12, 114, 42, 4, s);
+      s.fill();
+      s.strokeStyle = '#64748b';
+      s.lineWidth = 2;
+      s.stroke();
+      s.fillStyle = '#3b82f6'; s.fillRect(layout.W - 130, 20, 32, 4);
+      s.fillStyle = '#f59e0b'; s.fillRect(layout.W - 92, 20, 24, 12);
+      s.fillStyle = '#10b981'; s.fillRect(layout.W - 130, 30, 48, 4);
+      s.fillStyle = '#ec4899'; s.fillRect(layout.W - 60, 20, 22, 16);
     } else {
-      for (let wx = 30; wx < 220; wx += 95) {
-        s.fillStyle = '#0ea5e922';
-        s.strokeStyle = '#38bdf844';
-        drawRoundedRect(wx, 12, 78, 38, 4, s);
+      const winCount = layout.portrait ? 2 : 3;
+      for (let wi = 0; wi < winCount; wi++) {
+        const wx = 26 + wi * 92;
+        s.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        s.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+        s.lineWidth = 1.2;
+        drawRoundedRect(wx, 12, 76, 38, 4, s);
         s.fill();
         s.stroke();
+        s.fillStyle = 'rgba(56, 189, 248, 0.04)';
+        s.beginPath();
+        s.moveTo(wx, 68);
+        s.lineTo(wx + 76, 68);
+        s.lineTo(wx + 90, 152);
+        s.lineTo(wx - 14, 152);
+        s.closePath();
+        s.fill();
       }
+      // Офисные растения по бокам стены
+      drawPlant(s, layout.W - 34, 72, 1);
     }
 
-    // Вывеска компании на стене
+    // Вывеска компании
     s.fillStyle = state.company.color;
     s.font = 'bold 18px Inter, system-ui, sans-serif';
     s.textAlign = 'center';
     const customImg = getCachedLogo(state.company.customLogoDataUrl);
     if (customImg) {
-      s.drawImage(customImg, layout.W * 0.5 - 106, 12, 28, 28);
-      s.fillText(state.company.name.toUpperCase(), layout.W * 0.5 + 14, 34);
+      s.drawImage(customImg, layout.W * 0.5 - 102, 11, 28, 28);
+      s.fillText(state.company.name.toUpperCase(), layout.W * 0.5 + 14, 33);
     } else {
-      s.fillText(`${state.company.logo} ${state.company.name.toUpperCase()}`, layout.W * 0.5, 34);
+      s.fillText(`${state.company.logo} ${state.company.name.toUpperCase()}`, layout.W * 0.5, 33);
     }
-    s.fillStyle = 'rgba(226,232,240,0.55)';
-    s.font = '500 11px Inter, system-ui, sans-serif';
+    s.fillStyle = '#cbd5e1';
+    s.font = '700 11.5px Inter, system-ui, sans-serif';
     const officeTitle = window.DevCorpI18n
       ? window.DevCorpI18n.td('OFFICE_LEVELS', state.officeLevel, 'name', layout.info.name)
       : layout.info.name;
-    s.fillText(officeTitle, layout.W * 0.5, 50);
+    s.fillText(officeTitle, layout.W * 0.5, 51);
 
-    // 3. Зона кофе-бара (статика)
+    // 3. Зона кофе-бара
     const ownedItems = new Set(state.officeItems || []);
     const cf = layout.coffeeSpot;
     s.fillStyle = ownedItems.has('espresso_pro') ? '#475569' : '#334155';
-    drawRoundedRect(cf.x - 26, cf.y - 16, 52, 30, 6, s);
+    drawRoundedRect(cf.x - 28, cf.y - 16, 56, 32, 7, s);
     s.fill();
     s.fillStyle = ownedItems.has('espresso_pro') ? '#0f172a' : '#1e293b';
-    drawRoundedRect(cf.x - 16, cf.y - 14, 32, 20, 4, s);
+    drawRoundedRect(cf.x - 17, cf.y - 14, 34, 21, 5, s);
     s.fill();
     if (ownedItems.has('espresso_pro')) {
       s.strokeStyle = '#f59e0b';
-      s.lineWidth = 1.5;
+      s.lineWidth = 1.6;
       s.stroke();
     }
     s.font = '14px sans-serif';
-    s.fillText('☕', cf.x, cf.y + 1);
-    s.fillStyle = ownedItems.has('espresso_pro') ? '#fbbf24' : '#94a3b8';
-    s.font = '600 9px Inter, sans-serif';
+    s.fillText('☕', cf.x, cf.y + 2);
+    s.fillStyle = ownedItems.has('espresso_pro') ? '#fbbf24' : '#cbd5e1';
+    s.font = '700 10px Inter, sans-serif';
     const coffeeLbl = window.DevCorpI18n ? window.DevCorpI18n.t('canvasCoffee') : 'Кофе-бар';
-    s.fillText(ownedItems.has('espresso_pro') ? 'Barista Pro' : coffeeLbl, cf.x, cf.y + 23);
+    s.fillText(ownedItems.has('espresso_pro') ? 'Barista Pro' : coffeeLbl, cf.x, cf.y + 26);
 
-    // 4. Зона отдыха / диван (статика)
+    // 4. Верстак в гараже или переговорный/дизайн-уголок в старших офисах
+    const wb = layout.workbenchSpot;
+    if (state.officeLevel === 0) {
+      s.fillStyle = '#5c4033';
+      s.strokeStyle = '#92400e';
+      s.lineWidth = 1.4;
+      drawRoundedRect(wb.x - 42, wb.y - 14, 84, 26, 5, s);
+      s.fill();
+      s.stroke();
+      s.fillStyle = '#94a3b8';
+      s.fillRect(wb.x - 28, wb.y - 8, 16, 6);
+      s.fillStyle = '#38bdf8';
+      s.fillRect(wb.x - 4, wb.y - 9, 18, 8);
+      s.fillStyle = '#f59e0b';
+      s.fillRect(wb.x + 22, wb.y - 7, 10, 6);
+    } else {
+      // Растение + мини-стойка документации
+      drawPlant(s, wb.x - 24, wb.y + 4, 1.05);
+      s.fillStyle = '#25334a';
+      drawRoundedRect(wb.x - 2, wb.y - 12, 42, 22, 6, s);
+      s.fill();
+    }
+
+    // 5. Зона отдыха / диван
     const lg = layout.loungeSpot;
     if (state.officeLevel === 0) {
       s.fillStyle = '#92400e';
-      drawRoundedRect(lg.x - 24, lg.y - 12, 22, 18, 3, s); s.fill();
+      drawRoundedRect(lg.x - 28, lg.y - 14, 24, 20, 5, s); s.fill();
       s.fillStyle = '#b45309';
-      drawRoundedRect(lg.x + 2, lg.y - 8, 18, 15, 3, s); s.fill();
+      drawRoundedRect(lg.x + 4, lg.y - 10, 22, 17, 5, s); s.fill();
     } else {
       s.fillStyle = '#3b4963';
       drawRoundedRect(lg.x - 36, lg.y - 14, 72, 26, 8, s);
@@ -401,178 +799,170 @@ window.DevCorpOffice = (function () {
       s.fillStyle = '#475569';
       drawRoundedRect(lg.x - 32, lg.y - 14, 64, 10, 4, s);
       s.fill();
-      s.fillStyle = '#10b981';
-      s.beginPath();
-      s.arc(lg.x - 46, lg.y, 9, 0, Math.PI * 2);
-      s.fill();
+      drawPlant(s, lg.x - 48, lg.y + 4, 0.9);
+    }
+
+    // 6. Столы и стулья
+    drawStaticDesk(s, layout.ceoDesk.x, layout.ceoDesk.y, true, false, true, layout.portrait);
+    const occupiedSet = new Set(state.staff.map(st => st.deskIndex));
+    for (const d of layout.desks) {
+      drawStaticDesk(s, d.x, d.y, false, hoveredEmptyDesk === d.index, occupiedSet.has(d.index), layout.portrait);
     }
 
     staticKey = key;
     return staticCanvas;
   }
 
-  function drawDesk(x, y, isOccupied, isCEO, isHovered, brandColor, time) {
-    // Тень стола
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    drawRoundedRect(x - 42, y - 16, 84, 42, 8);
-    ctx.fill();
-
-    // Столешница
-    ctx.fillStyle = isCEO ? '#3f3222' : isHovered ? '#334155' : '#263044';
-    ctx.strokeStyle = isCEO ? '#f59e0b' : isHovered ? '#60a5fa' : '#3b4a66';
-    ctx.lineWidth = isHovered || isCEO ? 2 : 1.2;
-    drawRoundedRect(x - 40, y - 18, 80, 36, 7);
-    ctx.fill();
-    ctx.stroke();
-
-    // Монитор
-    ctx.fillStyle = '#0f172a';
-    drawRoundedRect(x - 18, y - 15, 36, 18, 3);
-    ctx.fill();
-
-    // Экран светится если занято
-    if (isOccupied) {
-      if (!ecoMode) {
-        ctx.fillStyle = isCEO ? 'rgba(251, 191, 36, 0.12)' : 'rgba(56, 189, 248, 0.10)';
-        ctx.beginPath();
-        ctx.arc(x, y - 6, 26, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = isCEO ? '#1e3a8a' : '#0f2942';
-      ctx.fillRect(x - 15, y - 12, 30, 12);
-      const offset = Math.floor(time * 4) % 3;
-      ctx.fillStyle = isCEO ? '#fbbf24' : brandColor;
-      ctx.fillRect(x - 13, y - 10 + offset * 3, 16, 2);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(x - 13, y - 10 + ((offset + 1) % 3) * 3, 22, 2);
-    } else {
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(x - 15, y - 12, 30, 12);
+  function drawDeskScreenFX(x, y, isCEO, brandColor, time) {
+    if (!ecoMode && animationsEnabled) {
+      ctx.fillStyle = isCEO ? 'rgba(251, 191, 36, 0.14)' : 'rgba(56, 189, 248, 0.12)';
+      ctx.beginPath();
+      ctx.arc(x, y - 6, 26, 0, Math.PI * 2);
+      ctx.fill();
     }
-
-    // Клавиатура
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(x - 10, y + 6, 20, 5);
-
-    // Стул (ниже стола)
-    ctx.fillStyle = isCEO ? '#b45309' : '#334155';
-    drawRoundedRect(x - 12, y + 20, 24, 14, 5);
-    ctx.fill();
-
-    if (!isOccupied) {
-      ctx.fillStyle = isHovered ? '#93c5fd' : 'rgba(148,163,184,0.45)';
-      ctx.font = '600 10px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      const freeTxt = window.DevCorpI18n ? window.DevCorpI18n.t('canvasFree') : 'Свободно';
-      const hireTxt = window.DevCorpI18n ? window.DevCorpI18n.t('canvasHireHere') : '+ Нанять сюда';
-      ctx.fillText(isHovered ? hireTxt : freeTxt, x, y + 46);
-    }
+    const offset = animationsEnabled ? Math.floor(time * 4) % 3 : 0;
+    ctx.fillStyle = isCEO ? '#fbbf24' : brandColor;
+    ctx.fillRect(x - 14, y - 10 + offset * 3, 18, 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(x - 14, y - 10 + ((offset + 1) % 3) * 3, 24, 2);
   }
 
-  function drawCharacter(ag, info, isHovered, isCEO) {
-    const bobOffset = Math.abs(Math.sin(ag.bob)) * 3.5;
+  function drawCharacter(ag, info, isHovered, isCEO, roleColor, energy) {
+    const bobOffset = animationsEnabled ? Math.abs(Math.sin(ag.bob)) * 3.5 : 0;
     const cx = ag.x;
     const cy = ag.y - bobOffset;
 
-    // Тень
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
     ctx.ellipse(ag.x, ag.y + 8, 12, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Выделение при наведении
     if (isHovered) {
       ctx.strokeStyle = '#60a5fa';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(cx, cy - 8, 22, 0, Math.PI * 2);
+      ctx.arc(cx, cy - 8, 23, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Тело (рубашка)
+    // Рубашка
     ctx.fillStyle = info.shirt;
     drawRoundedRect(cx - 10, cy - 11, 20, 18, 6);
     ctx.fill();
 
-    // Голова
+    // Голова и волосы
     ctx.fillStyle = info.skin;
     ctx.beginPath();
     ctx.arc(cx, cy - 19, 10, 0, Math.PI * 2);
     ctx.fill();
 
-    // Причёска
     ctx.fillStyle = info.hair;
     ctx.beginPath();
     ctx.arc(cx, cy - 22, 10, Math.PI, Math.PI * 2);
     ctx.fill();
 
-    // Глаза / очки
+    // Глаза и очки
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(cx - 4, cy - 20, 2, 2);
     ctx.fillRect(cx + 2, cy - 20, 2, 2);
     if (info.glasses) {
       ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.1;
       ctx.strokeRect(cx - 6, cy - 21.5, 5, 4);
       ctx.strokeRect(cx + 1, cy - 21.5, 5, 4);
     }
 
-    // Корона/бейдж CEO
     if (isCEO) {
-      ctx.font = '12px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('👑', cx, cy - 32);
+      const spr = getEmojiSprite('👑', 14);
+      ctx.drawImage(spr.canvas, cx - spr.size / 2, cy - 37 - spr.size / 2 + 4, spr.size, spr.size);
     }
 
-    // Имя под персонажем
-    ctx.font = '600 10.5px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'center';
     const label = isCEO ? `CEO ${info.label}` : info.label;
-    const tw = ctx.measureText(label).width + 10;
-    ctx.fillStyle = isHovered ? 'rgba(37, 99, 235, 0.92)' : 'rgba(15, 23, 42, 0.78)';
-    drawRoundedRect(cx - tw / 2, ag.y + 11, tw, 15, 4);
+    ctx.font = '700 11px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    let tw = labelWidthCache.get(label);
+    if (tw === undefined) {
+      tw = ctx.measureText(label).width + (isCEO ? 14 : 20);
+      if (labelWidthCache.size > 150) labelWidthCache.clear();
+      labelWidthCache.set(label, tw);
+    }
+    ctx.fillStyle = isHovered ? 'rgba(37, 99, 235, 0.94)' : 'rgba(15, 23, 42, 0.88)';
+    drawRoundedRect(cx - tw / 2, ag.y + 11, tw, 17, 5);
     ctx.fill();
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(label, cx, ag.y + 22);
+    ctx.strokeStyle = isCEO ? 'rgba(245, 158, 11, 0.6)' : 'rgba(71, 85, 105, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (!isCEO && roleColor) {
+      ctx.fillStyle = roleColor;
+      ctx.beginPath();
+      ctx.arc(cx - tw / 2 + 7, ag.y + 19.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(label, cx + 4, ag.y + 23);
+    } else {
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(label, cx, ag.y + 23);
+    }
+
+    // Компактная полоска энергии при усталости (< 70%)
+    if (!isCEO && typeof energy === 'number' && energy < 70) {
+      const ew = 26;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(cx - ew / 2, ag.y + 30, ew, 3);
+      ctx.fillStyle = energy < 30 ? '#ef4444' : '#fbbf24';
+      ctx.fillRect(cx - ew / 2, ag.y + 30, (ew * clamp(energy, 0, 100)) / 100, 3);
+    }
   }
 
   function render(state, timeSec) {
     if (!canvas || !ctx || !state) return;
 
     const parent = canvas.parentElement;
-    const dpr = ecoMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     const cw = parent.clientWidth;
     const ch = parent.clientHeight;
     if (cw <= 0 || ch <= 0) return;
 
-    if (canvas.width !== Math.floor(cw * dpr) || canvas.height !== Math.floor(ch * dpr)) {
-      canvas.width = Math.floor(cw * dpr);
-      canvas.height = Math.floor(ch * dpr);
+    const dpr = ecoMode ? 1.25 : Math.min(window.devicePixelRatio || 1, 3);
+    const targetW = Math.floor(cw * dpr);
+    const targetH = Math.floor(ch * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
 
     ctx.save();
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = '#090e1a';
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // Архитектурный фон вокруг офиса без глухого чёрного пустого пространства
+    ctx.fillStyle = '#0c1322';
     ctx.fillRect(0, 0, cw, ch);
 
-    const layout = getLayout(state.officeLevel);
-    const pad = 16;
-    const scale = Math.min((cw - pad * 2) / layout.W, (ch - pad * 2) / layout.H);
-    const offsetX = (cw - layout.W * scale) / 2;
-    const offsetY = (ch - layout.H * scale) / 2;
+    const portrait = isPortraitViewport();
+    const layout = getLayout(state.officeLevel, portrait);
+    const pad = portrait ? 2 : 6;
+    const baseScale = Math.min((cw - pad * 2) / layout.W, (ch - pad * 2) / layout.H);
+    const scale = baseScale * userZoom;
+    clampPan(cw, ch, layout);
+
+    const offsetX = (cw - layout.W * scale) / 2 + panX;
+    const offsetY = (ch - layout.H * scale) / 2 + panY;
     transform = { scale, offsetX, offsetY, worldW: layout.W, worldH: layout.H };
 
     ctx.translate(offsetX, offsetY);
     ctx.scale(scale, scale);
 
-    // Отрисовка кэшированного статичного слоя одним вызовом!
+    // 1. Суперсемплированный статичный слой офиса + столы
     const bgLayer = ensureStaticLayer(state, layout);
-    ctx.drawImage(bgLayer, 0, 0);
+    ctx.drawImage(bgLayer, 0, 0, layout.W, layout.H);
 
     const ownedItems = new Set(state.officeItems || []);
+    const animTime = animationsEnabled ? timeSec : 0;
 
-    // Пар над кофемашиной (анимация)
-    if (!ecoMode) {
+    // 2. Пар над кофемашиной
+    if (!ecoMode && animationsEnabled) {
       const cf = layout.coffeeSpot;
       for (let i = 0; i < 3; i++) {
         const phase = (timeSec * 0.9 + i * 0.33) % 1;
@@ -585,102 +975,125 @@ window.DevCorpOffice = (function () {
       }
     }
 
-    // Стол для пинг-понга
+    // 3. Покупные предметы офиса (чётко разнесены в обеих раскладках)
     if (ownedItems.has('pingpong')) {
-      const px = layout.W - 96;
-      const py = Math.round(layout.H * 0.52);
+      const px = layout.pingpongSpot.x;
+      const py = layout.pingpongSpot.y;
       ctx.fillStyle = '#065f46';
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1.5;
-      drawRoundedRect(px - 32, py - 20, 64, 40, 4);
+      drawRoundedRect(px - 28, py - 16, 56, 32, 4);
       ctx.fill();
       ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(px, py - 20); ctx.lineTo(px, py + 20); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px, py - 16); ctx.lineTo(px, py + 16); ctx.stroke();
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.arc(px + Math.sin(timeSec * 5) * 20, py + Math.cos(timeSec * 3) * 8, 3, 0, Math.PI * 2);
+      const bx = px + (animationsEnabled ? Math.sin(timeSec * 5) * 18 : 7);
+      const by = py + (animationsEnabled ? Math.cos(timeSec * 3) * 6 : 0);
+      ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 3D-принтер прототипов
     if (ownedItems.has('printer_3d')) {
-      const prX = 36;
-      const prY = 230;
+      const prX = layout.printerSpot.x - 17;
+      const prY = layout.printerSpot.y - 18;
       ctx.fillStyle = '#1e293b';
       ctx.strokeStyle = '#f59e0b';
       ctx.lineWidth = 1.5;
-      drawRoundedRect(prX, prY, 34, 34, 5);
+      drawRoundedRect(prX, prY, 34, 32, 5);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(prX + 8 + Math.sin(timeSec * 4) * 6, prY + 14, 10, 3);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 8.5px Inter, sans-serif';
-      ctx.fillText('3D', prX + 17, prY + 45);
+      const headOff = animationsEnabled ? Math.sin(timeSec * 4) * 6 : 0;
+      ctx.fillRect(prX + 8 + headOff, prY + 13, 10, 3);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 9px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('3D', prX + 17, prY + 42);
     }
 
-    // Серверный кластер GPU (или стандартная стойка со 2-го уровня)
     if (state.officeLevel >= 2 || ownedItems.has('server_rack')) {
       const hasGpu = ownedItems.has('server_rack');
+      const sx = layout.serverSpot.x - 18;
+      const syTop = layout.serverSpot.y - 26;
       ctx.fillStyle = '#0f172a';
-      drawRoundedRect(28, layout.H - 110, 34, 76, 5);
+      drawRoundedRect(sx, syTop, 36, 52, 5);
       ctx.fill();
-      ctx.strokeStyle = hasGpu ? '#06b6d4' : '#334155';
-      ctx.lineWidth = hasGpu ? 1.8 : 1;
+      ctx.strokeStyle = hasGpu ? '#06b6d4' : '#475569';
+      ctx.lineWidth = hasGpu ? 1.8 : 1.1;
       ctx.stroke();
-      for (let sy = layout.H - 100; sy < layout.H - 42; sy += 14) {
-        ctx.fillStyle = Math.sin(timeSec * 6 + sy) > 0 ? (hasGpu ? '#22d3ee' : '#22c55e') : '#3b82f6';
-        ctx.fillRect(36, sy, 5, 4);
+      for (let sy = syTop + 8; sy < syTop + 44; sy += 12) {
+        const blinkOn = !animationsEnabled || Math.sin(timeSec * 6 + sy) > 0;
+        ctx.fillStyle = blinkOn ? (hasGpu ? '#22d3ee' : '#22c55e') : '#3b82f6';
+        ctx.fillRect(sx + 6, sy, 5, 4);
         ctx.fillStyle = '#334155';
-        ctx.fillRect(44, sy, 12, 4);
+        ctx.fillRect(sx + 14, sy, 14, 4);
       }
     }
 
-    // Панорамный аквариум
     if (ownedItems.has('aquarium')) {
-      const aqX = layout.W * 0.5 - 55;
-      const aqY = layout.H - 44;
+      const aqX = layout.aquariumSpot.x - 44;
+      const aqY = layout.aquariumSpot.y - 12;
       ctx.fillStyle = '#0c4a6e';
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1.5;
-      drawRoundedRect(aqX, aqY, 110, 26, 6);
+      drawRoundedRect(aqX, aqY, 88, 24, 6);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fb923c';
       ctx.beginPath();
-      ctx.arc(aqX + 55 + Math.sin(timeSec * 1.8) * 35, aqY + 13, 3.5, 0, Math.PI * 2);
+      ctx.arc(aqX + 44 + (animationsEnabled ? Math.sin(timeSec * 1.8) * 26 : -14), aqY + 12, 3.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
-      ctx.arc(aqX + 55 - Math.cos(timeSec * 1.4) * 32, aqY + 10, 3, 0, Math.PI * 2);
+      ctx.arc(aqX + 44 - (animationsEnabled ? Math.cos(timeSec * 1.4) * 24 : -12), aqY + 9, 2.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Робо-собака талисман
+    if (ownedItems.has('vr_lounge')) {
+      const vx = layout.vrSpot.x;
+      const vy = layout.vrSpot.y;
+      ctx.fillStyle = 'rgba(139, 92, 246, 0.2)';
+      ctx.strokeStyle = '#a78bfa';
+      ctx.lineWidth = 1.4;
+      drawRoundedRect(vx - 26, vy - 14, 52, 26, 8);
+      ctx.fill();
+      ctx.stroke();
+      const vrSpr = getEmojiSprite('🥽', 16);
+      ctx.drawImage(vrSpr.canvas, vx - vrSpr.size / 2, vy - vrSpr.size / 2, vrSpr.size, vrSpr.size);
+    }
+
+    if (ownedItems.has('quantum_lab')) {
+      const qx = layout.quantumSpot.x;
+      const qy = layout.quantumSpot.y;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(qx, qy, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const qSpr = getEmojiSprite('⚛️', 17);
+      ctx.drawImage(qSpr.canvas, qx - qSpr.size / 2, qy - qSpr.size / 2, qSpr.size, qSpr.size);
+    }
+
     if (ownedItems.has('robodog')) {
-      const rx = 115 + Math.sin(timeSec * 1.2) * 35;
-      const ry = layout.H - 60 + Math.cos(timeSec * 0.9) * 14;
-      ctx.font = '18px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('🐕', rx, ry);
+      const rx = layout.robodogHome.x + (animationsEnabled ? Math.sin(timeSec * 1.2) * 28 : 0);
+      const ry = layout.robodogHome.y + (animationsEnabled ? Math.cos(timeSec * 0.9) * 8 : 0);
+      const dogSpr = getEmojiSprite('🐕', 18);
+      ctx.drawImage(dogSpr.canvas, rx - dogSpr.size / 2, ry - dogSpr.size / 2, dogSpr.size, dogSpr.size);
       ctx.fillStyle = '#38bdf8';
       ctx.beginPath(); ctx.arc(rx + 6, ry - 12, 2.5, 0, Math.PI * 2); ctx.fill();
     }
 
-    // 5. Стол CEO
-    drawDesk(layout.ceoDesk.x, layout.ceoDesk.y, true, true, false, state.company.color, timeSec);
-
-    // 6. Столы сотрудников
-    const deskMap = new Map();
-    for (const emp of state.staff) deskMap.set(emp.deskIndex, emp);
-
-    for (const d of layout.desks) {
-      const emp = deskMap.get(d.index);
-      const occupied = !!emp;
-      drawDesk(d.x, d.y, occupied, false, hoveredEmptyDesk === d.index, state.company.color, timeSec);
+    // 4. Анимированный свет активных мониторов
+    drawDeskScreenFX(layout.ceoDesk.x, layout.ceoDesk.y, true, state.company.color, animTime);
+    for (const emp of state.staff) {
+      const d = layout.desks[emp.deskIndex] || layout.desks[emp.deskIndex % layout.desks.length];
+      if (d) drawDeskScreenFX(d.x, d.y, false, state.company.color, animTime);
     }
 
-    // 7. Сортируем персонажей по Y для правильной глубины
+    // 5. Персонажи
     const drawList = [];
     for (const [id, ag] of agents.entries()) {
       if (id === '__CEO__') {
@@ -688,6 +1101,8 @@ window.DevCorpOffice = (function () {
           ag,
           isCEO: true,
           isHovered: false,
+          roleColor: '#f59e0b',
+          energy: 100,
           info: {
             skin: '#f5cba7',
             hair: '#1f2937',
@@ -699,10 +1114,13 @@ window.DevCorpOffice = (function () {
       } else {
         const emp = state.staff.find(s => s.id === id);
         if (emp) {
+          const rObj = DATA.ROLES[emp.role];
           drawList.push({
             ag,
             isCEO: false,
             isHovered: hoveredEmpId === emp.id,
+            roleColor: rObj ? rObj.color : '#3b82f6',
+            energy: emp.energy,
             info: {
               ...emp.avatar,
               label: emp.name.split(' ')[0]
@@ -714,61 +1132,99 @@ window.DevCorpOffice = (function () {
     drawList.sort((a, b) => a.ag.y - b.ag.y);
 
     for (const item of drawList) {
-      drawCharacter(item.ag, item.info, item.isHovered, item.isCEO);
+      drawCharacter(item.ag, item.info, item.isHovered, item.isCEO, item.roleColor, item.energy);
     }
 
-    // 8. Голограмма активного проекта над столом CEO и фоновые частицы
+    // 6. Голограмма проекта над столом CEO
     if (!ecoMode && state.activeProject) {
-      const holoY = layout.ceoDesk.y - 28 + Math.sin(timeSec * 3) * 3;
+      const holoY = layout.ceoDesk.y - 28 + (animationsEnabled ? Math.sin(timeSec * 3) * 3 : 0);
       ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
       ctx.beginPath();
-      ctx.arc(layout.ceoDesk.x, holoY, 12, 0, Math.PI * 2);
+      ctx.arc(layout.ceoDesk.x, holoY, 13, 0, Math.PI * 2);
       ctx.fill();
       const ptIcon = DATA.PRODUCT_TYPES[state.activeProject.typeId]?.icon || '✨';
-      ctx.font = '13px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(ptIcon, layout.ceoDesk.x, holoY + 4);
+      const holoSpr = getEmojiSprite(ptIcon, 14);
+      ctx.drawImage(holoSpr.canvas, layout.ceoDesk.x - holoSpr.size / 2, holoY - holoSpr.size / 2 + 1, holoSpr.size, holoSpr.size);
     }
 
-    if (!ecoMode) {
+    // 7. Декоративные частицы + салют конфетти + всплывающий текст
+    if (!ecoMode && animationsEnabled) {
       ctx.fillStyle = 'rgba(96, 165, 250, 0.18)';
       for (const m of ambientMotes) {
         const mx = (m.x + timeSec * m.sp) % layout.W;
-        const my = m.y + Math.sin(timeSec * 1.4 + m.phase) * 8;
+        const my = (m.y % (layout.H - 80)) + Math.sin(timeSec * 1.4 + m.phase) * 8;
         ctx.beginPath();
         ctx.arc(mx, my, m.r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Всплывающие частицы
-    for (const p of particles) {
-      const alpha = Math.max(0, p.life / p.maxLife);
-      ctx.globalAlpha = alpha;
-      ctx.font = 'bold 11px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = p.color;
-      ctx.fillText(p.text, p.x, p.y);
+    if (animationsEnabled && confetti.length > 0) {
+      for (const c of confetti) {
+        ctx.globalAlpha = Math.max(0, c.life / c.maxLife);
+        ctx.fillStyle = c.col;
+        ctx.fillRect(c.x - c.size * 0.5, c.y - c.size * 0.5, c.size, c.size * 0.7);
+      }
       ctx.globalAlpha = 1;
     }
 
-    // Подсказка внизу канваса
-    ctx.fillStyle = 'rgba(148,163,184,0.6)';
-    ctx.font = '11px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    const hintTxt = window.DevCorpI18n
-      ? window.DevCorpI18n.t('canvasHint')
-      : 'Кликните по сотруднику для управления или по пустому столу для найма';
-    ctx.fillText(hintTxt, 18, layout.H - 14);
+    if (animationsEnabled && particles.length > 0) {
+      ctx.font = 'bold 11.5px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, p.x, p.y);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // 8. Подсказка внизу десктопного канваса
+    if (!portrait) {
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+      ctx.font = '600 11px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      const hintTxt = window.DevCorpI18n
+        ? window.DevCorpI18n.t('canvasHint')
+        : 'Кликните по сотруднику для управления или по пустому столу для найма';
+      ctx.fillText(hintTxt, 18, layout.H - 12);
+    }
 
     ctx.restore();
+  }
+
+  function hasDynamicMotion(state) {
+    if (!state) return false;
+    if (activePointers.size > 0) return true;
+    if (particles.length > 0 || confetti.length > 0) return true;
+    for (const ag of agents.values()) {
+      if (Math.abs(ag.targetX - ag.x) > 2 || Math.abs(ag.targetY - ag.y) > 2) return true;
+    }
+    return false;
   }
 
   return {
     init,
     update,
     render,
-    setEcoMode(val) { ecoMode = !!val; },
-    isEcoMode() { return ecoMode; }
+    zoomBy,
+    setZoom,
+    resetView,
+    getZoom() { return userZoom; },
+    triggerCelebration,
+    hasDynamicMotion,
+    setEcoMode(val) {
+      ecoMode = !!val;
+      staticKey = '';
+    },
+    isEcoMode() { return ecoMode; },
+    setAnimations(val) {
+      animationsEnabled = !!val;
+      if (!animationsEnabled) {
+        particles.length = 0;
+        confetti.length = 0;
+      }
+    },
+    areAnimationsEnabled() { return animationsEnabled; }
   };
 })();
