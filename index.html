@@ -28,6 +28,7 @@
     <div class="menu-card">
       <div class="menu-brand">
         <img src="assets/app-icon.png" alt="DevCorp Tycoon" class="menu-app-icon" />
+        <div class="menu-badge-pill">v1.1 · LymoxGames</div>
         <h1>DevCorp Tycoon</h1>
         <p class="muted" data-i18n="menuTagline">От гаража и первых приложений до гигафабрик и мирового господства</p>
       </div>
@@ -103,6 +104,7 @@
         <span class="music-track-name" id="music-track-name">Гаражный Лоу-Фай</span>
         <button class="music-btn" id="btn-music-next" title="Следующий трек">⏭</button>
       </div>
+      <button class="icon-btn" id="btn-anim" title="Анимации вкл/выкл">✨</button>
       <button class="icon-btn" id="btn-sound" title="Звуковые эффекты вкл/выкл">🔊</button>
       <button class="icon-btn" id="btn-menu" title="Новая игра / Меню">⚙️</button>
     </div>
@@ -113,30 +115,35 @@
     <nav class="sidebar" id="sidebar">
       <button class="nav-btn active" data-tab="office">
         <span class="nav-icon">🏢</span>
-        <span data-i18n="navOffice">Офис</span>
+        <span class="nav-lbl" data-i18n="navOffice">Офис</span>
       </button>
       <button class="nav-btn" data-tab="research">
         <span class="nav-icon">🔬</span>
-        <span data-i18n="navResearch">Исследования</span>
+        <span class="nav-lbl hide-mobile" data-i18n="navResearch">Исследования</span>
+        <span class="nav-lbl show-mobile" data-i18n="navResearchMob">Наука</span>
         <span class="nav-badge hidden" id="badge-research">!</span>
       </button>
       <button class="nav-btn" data-tab="products">
         <span class="nav-icon">📦</span>
-        <span data-i18n="navProducts">Продукты</span>
+        <span class="nav-lbl hide-mobile" data-i18n="navProducts">Продукты</span>
+        <span class="nav-lbl show-mobile" data-i18n="navProductsMob">Товары</span>
         <span class="nav-badge hidden" id="badge-products">0</span>
       </button>
       <button class="nav-btn" data-tab="staff">
         <span class="nav-icon">👥</span>
-        <span data-i18n="navStaff">Персонал</span>
-        <span class="nav-badge" id="badge-staff">0/4</span>
+        <span class="nav-lbl hide-mobile" data-i18n="navStaff">Персонал</span>
+        <span class="nav-lbl show-mobile" data-i18n="navStaffMob">Штат</span>
+        <span class="nav-badge" id="badge-staff">0/6</span>
       </button>
       <button class="nav-btn" data-tab="factory">
         <span class="nav-icon">🏭</span>
-        <span data-i18n="navFactory">Производство</span>
+        <span class="nav-lbl hide-mobile" data-i18n="navFactory">Производство</span>
+        <span class="nav-lbl show-mobile" data-i18n="navFactoryMob">Завод</span>
       </button>
       <button class="nav-btn" data-tab="finance">
         <span class="nav-icon">📊</span>
-        <span data-i18n="navFinance">Финансы и Рынок</span>
+        <span class="nav-lbl hide-mobile" data-i18n="navFinance">Финансы и Рынок</span>
+        <span class="nav-lbl show-mobile" data-i18n="navFinanceMob">Рынок</span>
       </button>
 
       <div class="sidebar-spacer"></div>
@@ -149,18 +156,35 @@
     <main class="main-stage">
       <!-- Вкладка: Живой Офис -->
       <section class="tab-view active" id="tab-office">
-        <div class="office-layout">
-          <div class="office-canvas-wrap">
-            <canvas id="office-canvas"></canvas>
-            <div class="office-overlay-top">
-              <div class="office-chip" id="office-capacity-chip">Места: 0 / 4</div>
-              <button class="btn btn-sm btn-secondary" id="btn-office-shop" data-i18n="officeShopBtn">🛋️ Мебель и апгрейды</button>
-              <button class="btn btn-sm btn-accent" id="btn-upgrade-office">⬆️ Расширить офис</button>
+        <div class="office-layout" id="office-layout">
+          <div class="office-stage-col">
+            <div class="office-toolbar">
+              <div class="office-chip" id="office-capacity-chip">Места: 0 / 6</div>
+              <div class="office-toolbar-actions">
+                <button class="btn btn-sm btn-secondary" id="btn-office-shop">
+                  <span class="hide-mobile" data-i18n="officeShopBtn">🛋️ Мебель и апгрейды</span>
+                  <span class="show-mobile" data-i18n="officeShopShort">🛋️ Мебель</span>
+                </button>
+                <button class="btn btn-sm btn-accent" id="btn-upgrade-office">⬆️ Расширить офис</button>
+              </div>
+            </div>
+            <div class="office-canvas-wrap">
+              <canvas id="office-canvas"></canvas>
+              <div class="office-zoom-bar">
+                <button type="button" class="zoom-btn" id="btn-zoom-out" title="−">−</button>
+                <button type="button" class="zoom-val" id="btn-zoom-reset" title="Reset">100%</button>
+                <button type="button" class="zoom-btn" id="btn-zoom-in" title="+">+</button>
+              </div>
+              <div class="office-tap-hint hidden" id="office-tap-hint" data-i18n="officeTapHint">
+                👆 Нажмите на стол для найма · На сотрудника для обучения и премий
+              </div>
             </div>
           </div>
-          <aside class="office-feed">
-            <div class="feed-header">
+          <aside class="office-feed" id="office-feed">
+            <div class="feed-header" id="feed-header-toggle">
               <span data-i18n="feedTitle">📰 Лента событий</span>
+              <span class="feed-latest-preview" id="feed-latest-preview"></span>
+              <button type="button" class="feed-expand-btn" id="btn-feed-expand">⤢</button>
             </div>
             <div class="active-events-box" id="active-events-box"></div>
             <div class="feed-list" id="feed-list"></div>
@@ -206,7 +230,7 @@
             <p class="muted" data-i18n="hrSub">Нанимайте специалистов, прокачивайте их навыки или увольняйте неэффективных.</p>
           </div>
           <div class="header-actions">
-            <span class="office-chip" id="hr-capacity-chip">Штат: 0 / 4</span>
+            <span class="office-chip" id="hr-capacity-chip">Штат: 0 / 6</span>
             <button class="btn btn-secondary" id="btn-refresh-candidates" data-i18n="hrRefreshBtn">🔄 Обновить резюме ($600)</button>
           </div>
         </div>
