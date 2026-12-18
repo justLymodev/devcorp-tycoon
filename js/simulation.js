@@ -617,7 +617,7 @@ window.DevCorpSim = (function () {
     if (!pType || pType.isSoftware) return 0;
     let compSum = 0;
     if (components) {
-      for (const slot of ['cpu', 'display', 'battery', 'body', 'software_stack']) {
+      for (const slot of ['cpu', 'display', 'battery', 'body', 'software_stack', 'camera_optics']) {
         const compId = components[slot];
         if (!compId) continue;
         const found = (DATA.COMPONENTS[slot] || []).find(c => c.id === compId);
@@ -705,6 +705,15 @@ window.DevCorpSim = (function () {
       (config.components && (config.components.software_stack === 'sw_os' || config.components.software_stack === 'sw_ai'))
     );
 
+    const dfRaw = config.devFocus || { a: 25, b: 25, c: 25, d: 25 };
+    const dfSum = Math.max(1, (Number(dfRaw.a) || 0) + (Number(dfRaw.b) || 0) + (Number(dfRaw.c) || 0) + (Number(dfRaw.d) || 0));
+    const devFocus = {
+      a: Math.round(((Number(dfRaw.a) || 25) / dfSum) * 100),
+      b: Math.round(((Number(dfRaw.b) || 25) / dfSum) * 100),
+      c: Math.round(((Number(dfRaw.c) || 25) / dfSum) * 100),
+      d: Math.round(((Number(dfRaw.d) || 25) / dfSum) * 100)
+    };
+
     state.activeProject = {
       id: uid(),
       name: config.name.trim(),
@@ -719,6 +728,8 @@ window.DevCorpSim = (function () {
       deviceColor: config.deviceColor || state.company.color,
       design: config.design ? JSON.parse(JSON.stringify(config.design)) : null,
       designBonus: Number(config.designBonus) || 0,
+      designEval: config.designEval || null,
+      devFocus,
       components: config.components || {},
       marketingId: marketing.id,
       marketingHype: marketing.hype,
@@ -761,13 +772,17 @@ window.DevCorpSim = (function () {
     if (!proj.isSoftware && proj.components) {
       let sum = 0;
       let count = 0;
-      for (const slot of ['cpu', 'display', 'battery', 'body', 'software_stack']) {
+      for (const slot of ['cpu', 'display', 'battery', 'body', 'software_stack', 'camera_optics']) {
         const found = (DATA.COMPONENTS[slot] || []).find(c => c.id === proj.components[slot]);
         if (found) { sum += found.power; count++; }
       }
       compPower = count > 0 ? sum / count : 42;
     } else if (proj.isSoftware) {
-      compPower = hasTech('pro_apps') ? 82 : hasTech('mobile_os') ? 66 : 44;
+      const feat = proj.components && proj.components.app_features
+        ? (DATA.COMPONENTS.app_features || []).find(c => c.id === proj.components.app_features)
+        : null;
+      const baseSw = hasTech('pro_apps') ? 82 : hasTech('mobile_os') ? 66 : 46;
+      compPower = feat ? Math.round((baseSw + feat.power) * 0.52) : baseSw;
     }
 
     // Ожидания рынка растут с разумным потолком для поздних лет (2025+)
@@ -802,14 +817,27 @@ window.DevCorpSim = (function () {
     const bugPenalty = Math.min(1.6, unfixedBugs * 0.13);
 
     const perfectBonus = state.staff.some(s => s.trait && s.trait.id === 'perfectionist') ? 0.3 : 0;
-    const designBonus = clamp(Number(proj.designBonus) || 0, -0.4, 0.85);
+    const designBonus = clamp(Number(proj.designBonus) || 0, -0.45, 1.15);
+
+    const idealFocus = (DATA.DEV_FOCUS_PRESETS && (DATA.DEV_FOCUS_PRESETS[proj.segment] || DATA.DEV_FOCUS_PRESETS.default)) || { a: 25, b: 25, c: 25, d: 25 };
+    const df = proj.devFocus || { a: 25, b: 25, c: 25, d: 25 };
+    const diffFocus = Math.abs(df.a - idealFocus.a) + Math.abs(df.b - idealFocus.b) + Math.abs(df.c - idealFocus.c) + Math.abs(df.d - idealFocus.d);
+    const focusBonus = Number(clamp(0.45 - diffFocus * 0.006, -0.1, 0.45).toFixed(2));
 
     // Бонус за удачный сиквел (если улучшились по сравнению с предыдущим поколением)
     const sequelBonus = proj.isSequel ? 0.25 : 0;
 
-    let rawScore = compScore + teamScore + techBonus + perfectBonus + designBonus + tier.scoreMod + sequelBonus - pricePenalty - bugPenalty;
+    let rawScore = compScore + teamScore + techBonus + perfectBonus + designBonus + focusBonus + tier.scoreMod + sequelBonus - pricePenalty - bugPenalty;
     if (state.company.difficulty === 'hardcore') rawScore -= 0.45;
     const finalScore = Number(clamp(rawScore + (Math.random() * 0.6 - 0.3), 2.2, 9.9).toFixed(1));
+
+    const designEvalPct = proj.designEval ? proj.designEval.percent : 68;
+    const subScores = {
+      design: Number(clamp(4.0 + (designEvalPct / 100) * 5.2 + (designBonus * 0.8), 1.5, 10.0).toFixed(1)),
+      tech: Number(clamp((compScore / 6.2) * 8.6 + focusBonus + (teamScore * 0.28), 1.5, 10.0).toFixed(1)),
+      value: Number(clamp(8.8 - pricePenalty * 2.1 + (tier.scoreMod * 0.4) - bugPenalty * 0.8, 1.5, 10.0).toFixed(1)),
+      innovation: Number(clamp(4.5 + techBonus * 2.2 + sequelBonus + (proj.usesOwnOS ? 1.1 : 0) + (proj.components?.cpu === 'cpu_custom' ? 1.0 : 0), 1.5, 10.0).toFixed(1))
+    };
 
     const pTypeName = td('PRODUCT_TYPES', pType.id, 'name', pType.name).toLowerCase();
     const segName = td('SEGMENTS', proj.segment, 'name', proj.segment);
@@ -874,6 +902,9 @@ window.DevCorpSim = (function () {
       usesOwnOS: proj.usesOwnOS,
       deviceColor: proj.deviceColor,
       design: proj.design || null,
+      designEval: proj.designEval || null,
+      devFocus: proj.devFocus || null,
+      subScores,
       components: proj.components || {},
       score: finalScore,
       reviews,
@@ -957,11 +988,14 @@ window.DevCorpSim = (function () {
 
     if (state.activeProject) {
       const p = state.activeProject;
+      const ratio = p.progress / Math.max(1, p.targetWork);
+      const phase = ratio < 0.34 ? 1 : ratio < 0.75 ? 2 : 3;
+      const df = p.devFocus || { a: 25, b: 25, c: 25, d: 25 };
       p.progress += 2.3;
-      p.points.code += 1.3 * buffs.codeMult;
-      p.points.hardware += 1.1 * buffs.hardwareMult;
-      p.points.design += 1.1 * buffs.designMult;
-      p.points.marketing += 0.7;
+      p.points.code += 1.3 * buffs.codeMult * (0.75 + df.a / 100);
+      p.points.design += 1.1 * buffs.designMult * (0.75 + (df.b + (phase === 1 ? 15 : 0)) / 100);
+      p.points.hardware += 1.1 * buffs.hardwareMult * (0.75 + (df.c + (phase === 2 ? 15 : 0)) / 100);
+      p.points.marketing += 0.7 * (0.75 + df.d / 100);
     }
 
     const teamMoodAura = state.staff.filter(s => s.trait && s.trait.id === 'team_player').length * 0.08;
@@ -999,15 +1033,19 @@ window.DevCorpSim = (function () {
 
       if (state.activeProject) {
         const proj = state.activeProject;
+        const ratio = proj.progress / Math.max(1, proj.targetWork);
+        const phase = ratio < 0.34 ? 1 : ratio < 0.75 ? 2 : 3;
+        const df = proj.devFocus || { a: 25, b: 25, c: 25, d: 25 };
         const workGain = (3.3 + emp.level * 1.05) * efficiency;
         proj.progress += workGain;
-        proj.points.code += emp.skills.code * 0.08 * efficiency * buffs.codeMult;
-        proj.points.hardware += emp.skills.hardware * 0.08 * efficiency * buffs.hardwareMult;
-        proj.points.design += emp.skills.design * 0.08 * efficiency * buffs.designMult;
-        proj.points.marketing += emp.skills.marketing * 0.08 * efficiency;
+        proj.points.code += emp.skills.code * 0.08 * efficiency * buffs.codeMult * (0.7 + df.a / 90);
+        proj.points.design += emp.skills.design * 0.08 * efficiency * buffs.designMult * (0.7 + (df.b + (phase === 1 ? 12 : 0)) / 90);
+        proj.points.hardware += emp.skills.hardware * 0.08 * efficiency * buffs.hardwareMult * (0.7 + (df.c + (phase === 2 ? 12 : 0)) / 90);
+        proj.points.marketing += emp.skills.marketing * 0.08 * efficiency * (0.7 + df.d / 90);
 
-        if (Math.random() < 0.2) proj.bugs++;
-        if (emp.role === 'programmer' && proj.bugs > proj.bugsFixed && Math.random() < (0.42 + buffs.bugFixBoost)) {
+        if (Math.random() < (phase === 3 ? 0.08 : 0.2)) proj.bugs++;
+        const fixChance = (0.42 + buffs.bugFixBoost) * (phase === 3 ? 1.85 : 1.0);
+        if (emp.role === 'programmer' && proj.bugs > proj.bugsFixed && Math.random() < fixChance) {
           proj.bugsFixed++;
         }
       }

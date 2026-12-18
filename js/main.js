@@ -263,17 +263,28 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  let lastSalesUiSync = 0;
+  let pendingSalesSync = false;
+
   // Реакция UI на события симуляции
   Sim.on('dayTick', () => {
+    Office.requestFrame();
     UI.renderHUD();
     const tab = UI.getCurrentTab();
     if (tab === 'office') UI.renderOfficeOverlay();
   });
 
-  Sim.on('weeklySales', (rev) => {
+  Sim.on('weeklySales', () => {
     const tab = UI.getCurrentTab();
     if (tab === 'products' || tab === 'finance' || tab === 'factory') {
-      UI.renderActiveTab();
+      const now = performance.now();
+      if (now - lastSalesUiSync >= 480) {
+        lastSalesUiSync = now;
+        pendingSalesSync = false;
+        UI.renderActiveTab();
+      } else {
+        pendingSalesSync = true;
+      }
     }
   });
 
@@ -300,6 +311,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   Sim.on('staffChanged', () => {
+    Office.requestFrame();
     UI.renderHUD();
     if (UI.getCurrentTab() === 'staff' || UI.getCurrentTab() === 'office') {
       UI.renderActiveTab();
@@ -338,13 +350,23 @@ window.addEventListener('DOMContentLoaded', () => {
     UI.showMainMenu();
   }
 
-  // Адаптивный игровой цикл (высокая скорость на Android, минимум нагрузки на паузе и под модалками)
+  // Автоопределение слабого железа и адаптивная оптимизация цикла
   let lastTime = performance.now();
   let lastRenderTime = performance.now();
+  let lastHiddenUpdate = performance.now();
   let dayAccumulator = 0;
+  let emaFrameMs = 8;
+  let slowFrameStreak = 0;
   const menuEl = document.getElementById('main-menu');
   const modalBackdropEl = document.getElementById('modal-backdrop');
   const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  const lowHardware = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+    (navigator.deviceMemory && navigator.deviceMemory <= 4);
+  if (lowHardware) {
+    document.body.classList.add('low-perf');
+    Office.setLowPerf(true);
+  }
+  window.addEventListener('resize', () => Office.requestFrame(), { passive: true });
 
   function loop(now) {
     const dt = Math.min(0.1, (now - lastTime) / 1000);
@@ -356,34 +378,71 @@ window.addEventListener('DOMContentLoaded', () => {
       if (st.speed > 0) {
         const dayInterval = st.speed === 4 ? 0.16 : st.speed === 2 ? 0.36 : 0.72;
         dayAccumulator += dt;
-        while (dayAccumulator >= dayInterval) {
+        let ticks = 0;
+        while (dayAccumulator >= dayInterval && ticks < 4) {
           dayAccumulator -= dayInterval;
           Sim.tickDay();
+          ticks++;
         }
+        if (ticks >= 4) dayAccumulator = 0;
       } else {
         dayAccumulator = 0;
       }
 
-      Office.update(dt, st);
+      if (pendingSalesSync && now - lastSalesUiSync >= 480) {
+        pendingSalesSync = false;
+        lastSalesUiSync = now;
+        const tabNow = UI.getCurrentTab();
+        if (tabNow === 'products' || tabNow === 'finance' || tabNow === 'factory') {
+          UI.renderActiveTab();
+        }
+      }
+
       const modalOpen = !modalBackdropEl?.classList.contains('hidden');
-      if (UI.getCurrentTab() === 'office' && !modalOpen) {
-        let minFrameMs = 0;
-        if (forceNextOfficeFrame) {
+      const isOfficeVisible = UI.getCurrentTab() === 'office' && !modalOpen;
+      if (isOfficeVisible) {
+        const idleStatic = st.speed === 0 && !Office.hasDynamicMotion(st) && !Office.areAnimationsEnabled();
+        let minFrameMs = 16;
+        if (forceNextOfficeFrame || Office.consumeDirty()) {
           forceNextOfficeFrame = false;
           minFrameMs = 0;
+        } else if (idleStatic) {
+          minFrameMs = 1e9; // В полной статике не перерисовываем канвас вообще
         } else if (Office.isEcoMode()) {
-          minFrameMs = 45; // ~22 FPS в эконом-режиме
+          minFrameMs = 52; // ~19 FPS в эконом-режиме
+        } else if (Office.isLowPerf()) {
+          minFrameMs = st.speed === 0 ? 110 : 40; // ~25 FPS на слабых устройствах
         } else if (!Office.areAnimationsEnabled() && !Office.hasDynamicMotion(st)) {
-          minFrameMs = 220; // без анимаций в простое почти не нагружаем CPU
+          minFrameMs = 240;
         } else if (st.speed === 0 && !Office.hasDynamicMotion(st)) {
-          minFrameMs = 90; // ~11 FPS на паузе без движения
+          minFrameMs = 100;
         } else if (isTouchDevice) {
-          minFrameMs = 33; // ~30 FPS на телефонах (ровно и бережёт батарею)
+          minFrameMs = 34; // ~29 FPS на телефонах
         }
-        if (now - lastRenderTime >= minFrameMs) {
+
+        const elapsedSinceRender = now - lastRenderTime;
+        if (elapsedSinceRender >= minFrameMs) {
+          const stepDt = Math.min(0.15, elapsedSinceRender / 1000);
           lastRenderTime = now;
+          const t0 = performance.now();
+          Office.update(stepDt, st);
           Office.render(st, now / 1000);
+          const frameCost = performance.now() - t0;
+          emaFrameMs = emaFrameMs * 0.85 + frameCost * 0.15;
+          if (!Office.isLowPerf() && emaFrameMs > 18) {
+            slowFrameStreak++;
+            if (slowFrameStreak >= 10) {
+              document.body.classList.add('low-perf');
+              Office.setLowPerf(true);
+            }
+          } else if (emaFrameMs <= 14) {
+            slowFrameStreak = 0;
+          }
         }
+      } else if (now - lastHiddenUpdate >= 260) {
+        const bgDt = Math.min(0.3, (now - lastHiddenUpdate) / 1000);
+        lastHiddenUpdate = now;
+        Office.update(bgDt, st);
       }
     }
 

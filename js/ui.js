@@ -10,6 +10,7 @@ window.DevCorpUI = (function () {
   let lastFeedSig = '';
   let lastEventsSig = '';
   let lastUpgradeSig = '';
+  let lastProductsSig = '';
   let lastHudVals = {};
 
   function popStatPill(selector) {
@@ -66,6 +67,94 @@ window.DevCorpUI = (function () {
     `;
   }
 
+  const WIZ_I18N = {
+    ru: {
+      s1: '1. Концепция', s2: '2. Дизайн', s3: '3. Железо и Фокус', s4: '4. Запуск',
+      next: 'Далее →', back: '← Назад',
+      ph1: '🎨 Дизайн', ph2: '⚙️ Сборка', ph3: '🐛 Полировка',
+      projTitle: '🛠️ Текущая разработка',
+      projStage: 'Стадия:', projBugs: 'Активные баги:',
+      specTitle: '📊 Характеристики устройства', specSwTitle: '📊 Архитектура приложения',
+      spPerf: 'Мощность / CPU', spDisp: 'Экран / Чёткость', spBat: 'Автономность', spCam: 'Камера и оптика',
+      spCore: 'Ядро / Код', spFunc: 'Функции / ИИ',
+      focusTitle: '🎛️ Фокус команды (100%)',
+      focusOptBtn: '✨ Под сегмент',
+      faHw: '⚡ Производительность и Ядро', faSw: '💻 Код и Оптимизация',
+      fbHw: '🎨 Дизайн и Эргономика', fbSw: '🎨 Интерфейс и UX',
+      fcHw: '🔋 Автономность и Баланс', fcSw: '🛡️ Стабильность и Баги',
+      fdHw: '📸 Камера и Фишки', fdSw: '✨ Фишки и ИИ',
+      accentClr: 'Акцент:',
+      subDes: '🎨 Дизайн', subTech: '⚙️ Техника', subVal: '💎 Цена/Кач.', subInn: '✨ Инновации',
+      forecastLbl: 'Оценка студии дизайна:',
+      readyDesc: 'Проверьте финальный облик с обеих сторон, цену и партию перед запуском.'
+    },
+    en: {
+      s1: '1. Concept', s2: '2. Design', s3: '3. Specs & Focus', s4: '4. Launch',
+      next: 'Next →', back: '← Back',
+      ph1: '🎨 Design', ph2: '⚙️ Engineering', ph3: '🐛 Polish',
+      projTitle: '🛠️ Active Development',
+      projStage: 'Stage:', projBugs: 'Open bugs:',
+      specTitle: '📊 Hardware Specs', specSwTitle: '📊 App Architecture',
+      spPerf: 'Performance / CPU', spDisp: 'Display Quality', spBat: 'Battery Life', spCam: 'Camera & Optics',
+      spCore: 'Core Engine', spFunc: 'Features & AI',
+      focusTitle: '🎛️ Team Focus (100%)',
+      focusOptBtn: '✨ Match Segment',
+      faHw: '⚡ Performance & Core', faSw: '💻 Code & Speed',
+      fbHw: '🎨 Industrial Design', fbSw: '🎨 UI & Experience',
+      fcHw: '🔋 Battery & Value', fcSw: '🛡️ Stability & QA',
+      fdHw: '📸 Camera & Features', fdSw: '✨ Features & AI',
+      accentClr: 'Accent:',
+      subDes: '🎨 Design', subTech: '⚙️ Tech', subVal: '💎 Value', subInn: '✨ Innovation',
+      forecastLbl: 'Design Studio Score:',
+      readyDesc: 'Review dual preview, retail pricing, and launch batch before starting.'
+    },
+    uk: {
+      s1: '1. Концепція', s2: '2. Дизайн', s3: '3. Залізо і Фокус', s4: '4. Запуск',
+      next: 'Далі →', back: '← Назад',
+      ph1: '🎨 Дизайн', ph2: '⚙️ Інженерія', ph3: '🐛 Полірування',
+      projTitle: '🛠️ Поточна розробка',
+      projStage: 'Стадія:', projBugs: 'Активні баги:',
+      specTitle: '📊 Характеристики пристрою', specSwTitle: '📊 Архітектура додатку',
+      spPerf: 'Потужність / CPU', spDisp: 'Екран / Чіткість', spBat: 'Автономність', spCam: 'Камера і оптика',
+      spCore: 'Ядро / Код', spFunc: 'Функції / ШІ',
+      focusTitle: '🎛️ Фокус команди (100%)',
+      focusOptBtn: '✨ Під сегмент',
+      faHw: '⚡ Потужність і Ядро', faSw: '💻 Код і Швидкість',
+      fbHw: '🎨 Дизайн і Ергономіка', fbSw: '🎨 Інтерфейс і UX',
+      fcHw: '🔋 Автономність і Баланс', fcSw: '🛡️ Стабільність і Баги',
+      fdHw: '📸 Камера і Фішки', fdSw: '✨ Фішки та ШІ',
+      accentClr: 'Акцент:',
+      subDes: '🎨 Дизайн', subTech: '⚙️ Техніка', subVal: '💎 Ціна/Якість', subInn: '✨ Інновації',
+      forecastLbl: 'Оцінка студії дизайну:',
+      readyDesc: 'Перевірте вигляд з обох боків, ціну та партію перед стартом.'
+    },
+    de: {
+      s1: '1. Konzept', s2: '2. Design', s3: '3. Specs & Fokus', s4: '4. Start',
+      next: 'Weiter →', back: '← Zurück',
+      ph1: '🎨 Design', ph2: '⚙️ Entwicklung', ph3: '🐛 Feinschliff',
+      projTitle: '🛠️ Laufende Entwicklung',
+      projStage: 'Phase:', projBugs: 'Offene Bugs:',
+      specTitle: '📊 Gerätespezifikationen', specSwTitle: '📊 App-Architektur',
+      spPerf: 'Leistung / CPU', spDisp: 'Display', spBat: 'Akkulaufzeit', spCam: 'Kamera & Optik',
+      spCore: 'Kern / Code', spFunc: 'Funktionen & KI',
+      focusTitle: '🎛️ Team-Fokus (100%)',
+      focusOptBtn: '✨ Segment-Optimum',
+      faHw: '⚡ Leistung & CPU', faSw: '💻 Code & Speed',
+      fbHw: '🎨 Gehäuse-Design', fbSw: '🎨 UI & UX',
+      fcHw: '🔋 Akku & Balance', fcSw: '🛡️ Stabilität & QA',
+      fdHw: '📸 Kamera & Extras', fdSw: '✨ Features & KI',
+      accentClr: 'Akzent:',
+      subDes: '🎨 Design', subTech: '⚙️ Technik', subVal: '💎 Preis/Leist.', subInn: '✨ Innovation',
+      forecastLbl: 'Studio-Wertung:',
+      readyDesc: 'Prüfe Dual-Vorschau, Preis und Charge vor dem Start.'
+    }
+  };
+
+  function tw(key) {
+    const lang = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
+    return (WIZ_I18N[lang] && WIZ_I18N[lang][key]) || WIZ_I18N.ru[key] || key;
+  }
+
   function t(key, params) {
     return window.DevCorpI18n ? window.DevCorpI18n.t(key, params) : key;
   }
@@ -108,6 +197,7 @@ window.DevCorpUI = (function () {
   function closeModal() {
     document.getElementById('modal-backdrop').classList.add('hidden');
     creatorDraft = null;
+    window.DevCorpOffice?.requestFrame();
   }
 
   function switchTab(tabId) {
@@ -118,6 +208,7 @@ window.DevCorpUI = (function () {
     document.querySelectorAll('.tab-view').forEach(v => {
       v.classList.toggle('active', v.id === `tab-${tabId}`);
     });
+    if (tabId === 'office') window.DevCorpOffice?.requestFrame();
     renderActiveTab();
   }
 
@@ -126,6 +217,7 @@ window.DevCorpUI = (function () {
     lastFeedSig = '';
     lastEventsSig = '';
     lastUpgradeSig = '';
+    lastProductsSig = '';
     lastHudVals = {};
   }
 
@@ -231,12 +323,14 @@ window.DevCorpUI = (function () {
     const bars = document.getElementById('hud-status-bars');
     let html = '';
     if (st.activeProject) {
-      const pct = Math.min(100, Math.round((st.activeProject.progress / st.activeProject.targetWork) * 100));
+      const ratio = st.activeProject.progress / Math.max(1, st.activeProject.targetWork);
+      const pct = Math.min(100, Math.round(ratio * 100));
       const pType = DATA.PRODUCT_TYPES[st.activeProject.typeId];
+      const phLbl = ratio < 0.34 ? tw('ph1') : ratio < 0.75 ? tw('ph2') : tw('ph3');
       html += `
-        <div class="hud-progress-pill" onclick="window.DevCorpUI.switchTab('office')">
+        <div class="hud-progress-pill" onclick="window.DevCorpUI.openActiveProjectModal()">
           <div class="hud-progress-top">
-            <span>${pType.icon} ${st.activeProject.name}</span>
+            <span>${pType.icon} ${st.activeProject.name} · <span style="color:#93c5fd;">${phLbl}</span></span>
             <span>${pct}%</span>
           </div>
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
@@ -267,8 +361,16 @@ window.DevCorpUI = (function () {
     const st = window.DevCorpSim.getState();
     if (!st) return;
     const office = DATA.OFFICE_LEVELS[st.officeLevel];
-    document.getElementById('office-capacity-chip').textContent = t('officeSeats', { cur: st.staff.length, max: office.maxStaff });
-    document.getElementById('office-tap-hint')?.classList.toggle('hidden', st.staff.length > 0);
+    const capTxt = t('officeSeats', { cur: st.staff.length, max: office.maxStaff });
+    if (lastHudVals.officeCap !== capTxt) {
+      lastHudVals.officeCap = capTxt;
+      document.getElementById('office-capacity-chip').textContent = capTxt;
+    }
+    const hideHint = st.staff.length > 0;
+    if (lastHudVals.hideTapHint !== hideHint) {
+      lastHudVals.hideTapHint = hideHint;
+      document.getElementById('office-tap-hint')?.classList.toggle('hidden', hideHint);
+    }
 
     const upgBtn = document.getElementById('btn-upgrade-office');
     const nextOffice = DATA.OFFICE_LEVELS[st.officeLevel + 1];
@@ -423,6 +525,11 @@ window.DevCorpUI = (function () {
     if (!st) return;
     const container = document.getElementById('products-list');
     const eco = window.DevCorpSim.getEcosystemInfo();
+    const lang = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
+    const prodSig = `${lang}|${eco.level}|${st.factoryLevel}|${st.products.length}|` +
+      st.products.map(p => `${p.id}:${p.stock}:${p.pendingFactoryUnits}:${p.weeklySales}:${p.soldTotal}:${p.profitTotal}:${p.activeOnMarket ? 1 : 0}:${p.autoRestock ? 1 : 0}`).join(',');
+    if (prodSig === lastProductsSig) return;
+    lastProductsSig = prodSig;
 
     const ecoHtml = `
       <div class="eco-banner" style="grid-column: 1 / -1;">
@@ -846,7 +953,10 @@ window.DevCorpUI = (function () {
       ? sequelProd.name.replace(/\s+\d+$/, '').replace(/\s+(Lite|Pro|Ultra)$/i, '')
       : `${st.company.name} ${defSegLabel}`;
 
+    const idealSeg = (DATA.DEV_FOCUS_PRESETS && (DATA.DEV_FOCUS_PRESETS[sequelProd ? sequelProd.segment : firstType.segments[0]] || DATA.DEV_FOCUS_PRESETS.default)) || { a: 25, b: 25, c: 25, d: 25 };
+
     creatorDraft = {
+      step: 1,
       typeId: firstType.id,
       tierId: sequelProd ? (sequelProd.tierId || 'standard') : 'standard',
       generation: nextGen,
@@ -857,18 +967,21 @@ window.DevCorpUI = (function () {
       deviceColor: sequelProd ? sequelProd.deviceColor : st.company.color,
       design: window.DevCorpDesigner
         ? (sequelProd && sequelProd.design
-          ? JSON.parse(JSON.stringify(sequelProd.design))
+          ? window.DevCorpDesigner.normalizeDesign(JSON.parse(JSON.stringify(sequelProd.design)))
           : window.DevCorpDesigner.createDefaultDesign(firstType.id, st.company.logo, st.company.color, st.company.customLogoDataUrl))
         : null,
       components: sequelProd && sequelProd.components
-        ? { ...sequelProd.components }
+        ? { camera_optics: 'cam_basic', app_features: 'feat_offline', ...sequelProd.components }
         : {
           cpu: 'cpu_budget',
           display: 'disp_lcd',
           battery: 'bat_std',
           body: 'body_plastic',
-          software_stack: 'sw_basic'
+          software_stack: 'sw_basic',
+          camera_optics: 'cam_basic',
+          app_features: 'feat_offline'
         },
+      devFocus: sequelProd && sequelProd.devFocus ? { ...sequelProd.devFocus } : { ...idealSeg },
       retailPrice: sequelProd ? sequelProd.retailPrice : firstType.basePrice,
       batchSize: 2000,
       autoRestock: true,
@@ -883,6 +996,11 @@ window.DevCorpUI = (function () {
     renderCreatorModal();
   }
 
+  function getCompPower(slot, id) {
+    const found = (DATA.COMPONENTS[slot] || []).find(c => c.id === id);
+    return found ? found.power : 30;
+  }
+
   function renderCreatorModal() {
     const st = window.DevCorpSim.getState();
     const pType = DATA.PRODUCT_TYPES[creatorDraft.typeId];
@@ -892,6 +1010,10 @@ window.DevCorpUI = (function () {
     const prodUpfront = pType.isSoftware ? 0 : unitCost * creatorDraft.batchSize;
     const totalUpfront = prodUpfront + marketing.cost;
     const profitPerUnit = creatorDraft.retailPrice - unitCost;
+    const step = creatorDraft.step || 1;
+    const designEval = (window.DevCorpDesigner && creatorDraft.design)
+      ? window.DevCorpDesigner.evaluateDesign(creatorDraft.design)
+      : { percent: 70, bonus: 0.25, notes: [] };
 
     const allCatsHtml = Object.values(DATA.PRODUCT_TYPES).map(pt => {
       const tech = DATA.TECH_TREE.find(t2 => t2.unlocksProduct === pt.id);
@@ -910,10 +1032,9 @@ window.DevCorpUI = (function () {
     }).join('');
 
     const compSelect = (slot, label) => {
-      if (pType.isSoftware) return '';
       const allOpts = DATA.COMPONENTS[slot] || [];
       return `
-        <div class="form-group">
+        <div class="form-group" style="margin-bottom:10px;">
           <label>${label}</label>
           <select class="select" onchange="window.DevCorpUI.setCreatorComp('${slot}', this.value)">
             ${allOpts.map(o => {
@@ -928,76 +1049,63 @@ window.DevCorpUI = (function () {
       `;
     };
 
-    openModal(`
-      <div class="modal-header">
-        <h2>${creatorDraft.isSequel ? t('crTitleSeq', { g: creatorDraft.generation }) : t('crTitleNew')}</h2>
-        <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
+    const stepsNavHtml = `
+      <div class="wizard-steps">
+        ${[1, 2, 3, 4].map(n => `
+          <button type="button" class="wizard-step ${step === n ? 'active' : step > n ? 'done' : ''}" onclick="window.DevCorpUI.setCreatorStep(${n})">
+            ${tw('s' + n)}
+          </button>
+        `).join('')}
       </div>
+    `;
 
-      <div class="form-group">
-        <label>${t('crCatLabel')}</label>
-        <div class="cat-grid">${allCatsHtml}</div>
-      </div>
-
-      <div class="creator-grid">
-        <div>
-          <div class="form-group">
-            <label>${t('crNameLabel')}</label>
-            <input class="input" id="cr-name" value="${creatorDraft.name}" oninput="window.DevCorpUI.setCreatorField('name', this.value)" />
-          </div>
-
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+    let bodyHtml = '';
+    if (step === 1) {
+      bodyHtml = `
+        <div class="form-group">
+          <label>${t('crCatLabel')}</label>
+          <div class="cat-grid">${allCatsHtml}</div>
+        </div>
+        <div class="creator-grid">
+          <div>
             <div class="form-group">
-              <label>${t('crTierLabel')}</label>
-              <select class="select" onchange="window.DevCorpUI.setCreatorTier(this.value)">
-                ${Object.values(DATA.PRODUCT_TIERS).map(tr => `<option value="${tr.id}" ${creatorDraft.tierId === tr.id ? 'selected' : ''}>${tr.name}</option>`).join('')}
-              </select>
+              <label>${t('crNameLabel')}</label>
+              <input class="input" id="cr-name" value="${creatorDraft.name}" oninput="window.DevCorpUI.setCreatorField('name', this.value)" />
             </div>
-            <div class="form-group">
-              <label>${t('crSegLabel')}</label>
-              <select class="select" onchange="window.DevCorpUI.setCreatorField('segment', this.value)">
-                ${pType.segments.map(s => `<option value="${s}" ${creatorDraft.segment === s ? 'selected' : ''}>${td('SEGMENTS', s, 'name', s)}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-
-          ${compSelect('cpu', t('crCpu'))}
-          ${compSelect('display', t('crDisp'))}
-          ${compSelect('battery', t('crBat'))}
-          ${compSelect('body', t('crBody'))}
-          ${compSelect('software_stack', t('crSw'))}
-
-          <div class="form-group">
-            <label>${t('crPriceLabel')} <b id="cr-price-val" style="color:#34d399;">${fmtMoney(creatorDraft.retailPrice)}</b>
-              ${!pType.isSoftware ? `<span id="cr-margin-val">(${t('crMargin')} <b style="color:${profitPerUnit > 0 ? '#34d399' : '#f87171'};">${fmtMoney(profitPerUnit)}</b>)</span>` : ''}
-            </label>
-            <div class="slider-row">
-              <input type="range" min="${pType.isSoftware ? 1 : Math.max(15, Math.round(unitCost * 0.8))}" max="${Math.round(pType.maxPrice * tier.priceMult)}" value="${creatorDraft.retailPrice}"
-                oninput="window.DevCorpUI.updateCreatorSlider('retailPrice', Number(this.value))" />
-            </div>
-          </div>
-
-          ${!pType.isSoftware ? `
-            <div class="form-group">
-              <label>${t('crBatchLabel')} <b id="cr-batch-val">${fmtNum(creatorDraft.batchSize)}</b>
-                (${st.factoryLevel === 0 ? t('crContractorTag') : t('crFactoryTag')})
-              </label>
-              <div class="slider-row">
-                <input type="range" min="500" max="50000" step="500" value="${creatorDraft.batchSize}"
-                  oninput="window.DevCorpUI.updateCreatorSlider('batchSize', Number(this.value))" />
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-group">
+                <label>${t('crTierLabel')}</label>
+                <select class="select" onchange="window.DevCorpUI.setCreatorTier(this.value)">
+                  ${Object.values(DATA.PRODUCT_TIERS).map(tr => `<option value="${tr.id}" ${creatorDraft.tierId === tr.id ? 'selected' : ''}>${tr.name}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>${t('crSegLabel')}</label>
+                <select class="select" onchange="window.DevCorpUI.setCreatorField('segment', this.value)">
+                  ${pType.segments.map(s => `<option value="${s}" ${creatorDraft.segment === s ? 'selected' : ''}>${td('SEGMENTS', s, 'name', s)}</option>`).join('')}
+                </select>
               </div>
             </div>
-          ` : ''}
-
-          <div class="form-group">
-            <label>${t('crMktLabel')}</label>
-            <select class="select" onchange="window.DevCorpUI.setCreatorField('marketingId', this.value)">
-              ${DATA.MARKETING_CAMPAIGNS.map(m => `<option value="${m.id}" ${creatorDraft.marketingId === m.id ? 'selected' : ''}>${td('MARKETING_CAMPAIGNS', m.id, 'name', m.name)} (${fmtMoney(m.cost)}) — ${td('MARKETING_CAMPAIGNS', m.id, 'desc', m.desc)}</option>`).join('')}
-            </select>
+          </div>
+          <div class="device-preview-box">
+            <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <b>${pType.icon} <span id="cr-preview-title">${creatorDraft.name}</span></b>
+              <label class="btn btn-sm btn-secondary" style="cursor:pointer; margin:0;">
+                ${t('crMyLogo')}
+                <input type="file" accept=".png,.svg,image/png,image/svg+xml" id="cr-logo-upload" class="hidden" />
+              </label>
+            </div>
+            ${window.DevCorpDesigner && creatorDraft.design ? window.DevCorpDesigner.renderDualPreviewSvg(creatorDraft.design, 76, 114) : ''}
+            <div class="picker-row" style="align-items:center;">
+              ${DATA.BRAND_COLORS.slice(0, 6).map(col => `<div class="color-dot ${creatorDraft.deviceColor === col ? 'active' : ''}" style="background:${col};" onclick="window.DevCorpUI.setCreatorField('deviceColor', '${col}')"></div>`).join('')}
+              <button type="button" class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.openCreatorColorPicker()">${t('ngPaletteBtn')}</button>
+            </div>
           </div>
         </div>
-
-        <div class="device-preview-box">
+      `;
+    } else if (step === 2) {
+      bodyHtml = `
+        <div class="device-preview-box" style="padding:12px;">
           <div style="font-weight:700; width:100%; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
             <span>${t('crStudioLabel')} ${pType.icon} <span id="cr-preview-title">${creatorDraft.name}</span></span>
             <label class="btn btn-sm btn-secondary" style="cursor:pointer; margin:0;">
@@ -1006,22 +1114,131 @@ window.DevCorpUI = (function () {
             </label>
           </div>
           <div id="cr-design-studio" class="designer-wrap"></div>
-          <div class="picker-row" style="align-items:center;">
-            ${DATA.BRAND_COLORS.slice(0, 6).map(col => `<div class="color-dot ${creatorDraft.deviceColor === col ? 'active' : ''}" style="background:${col};" onclick="window.DevCorpUI.setCreatorField('deviceColor', '${col}')"></div>`).join('')}
-            <button type="button" class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.openCreatorColorPicker()">${t('ngPaletteBtn')}</button>
-          </div>
-          <div id="cr-summary-box" style="width:100%; background:var(--bg-card); padding:12px; border-radius:10px; font-size:0.84rem; display:flex; flex-direction:column; gap:6px;">
-            ${!pType.isSoftware ? `<div>${t('crUnitCost')} <b>${fmtMoney(unitCost)}</b></div>` : `<div><b>${t('crDigitalType')}</b></div>`}
-            <div>${t('crMktCost')} <b>${fmtMoney(marketing.cost)}</b></div>
-            ${!pType.isSoftware ? `<div>${t('crBatchCost', { n: fmtNum(creatorDraft.batchSize) })} <b>${fmtMoney(prodUpfront)}</b></div>` : ''}
-            <div style="border-top:1px solid var(--border); padding-top:6px; font-size:0.95rem;">
-              ${t('crTotalCost')} <b style="color:${st.money >= totalUpfront ? '#34d399' : '#f87171'};">${fmtMoney(totalUpfront)}</b>
+        </div>
+      `;
+    } else if (step === 3) {
+      const df = creatorDraft.devFocus || { a: 25, b: 25, c: 25, d: 25 };
+      const specRows = pType.isSoftware ? [
+        { lbl: tw('spCore'), val: window.DevCorpSim.hasTech('pro_apps') ? 85 : window.DevCorpSim.hasTech('mobile_os') ? 68 : 48 },
+        { lbl: tw('spFunc'), val: getCompPower('app_features', creatorDraft.components.app_features) },
+        { lbl: tw('subDes'), val: designEval.percent }
+      ] : [
+        { lbl: tw('spPerf'), val: getCompPower('cpu', creatorDraft.components.cpu) },
+        { lbl: tw('spDisp'), val: getCompPower('display', creatorDraft.components.display) },
+        { lbl: tw('spBat'), val: getCompPower('battery', creatorDraft.components.battery) },
+        { lbl: tw('spCam'), val: getCompPower('camera_optics', creatorDraft.components.camera_optics) }
+      ];
+      const focusLabels = pType.isSoftware
+        ? [['a', tw('faSw')], ['b', tw('fbSw')], ['c', tw('fcSw')], ['d', tw('fdSw')]]
+        : [['a', tw('faHw')], ['b', tw('fbHw')], ['c', tw('fcHw')], ['d', tw('fdHw')]];
+
+      bodyHtml = `
+        <div class="creator-grid">
+          <div>
+            ${pType.isSoftware ? `
+              ${compSelect('app_features', tw('spFunc'))}
+            ` : `
+              ${compSelect('cpu', t('crCpu'))}
+              ${compSelect('display', t('crDisp'))}
+              ${compSelect('battery', t('crBat'))}
+              ${compSelect('camera_optics', tw('spCam'))}
+              ${compSelect('body', t('crBody'))}
+              ${compSelect('software_stack', t('crSw'))}
+            `}
+            <div class="spec-bars-box">
+              <b style="font-size:0.86rem;">${pType.isSoftware ? tw('specSwTitle') : tw('specTitle')}</b>
+              ${specRows.map(sr => `
+                <div class="spec-bar-row">
+                  <div class="spec-bar-head"><span>${sr.lbl}</span><b>${sr.val}%</b></div>
+                  <div class="spec-bar-track"><div class="spec-bar-fill" style="width:${sr.val}%;"></div></div>
+                </div>
+              `).join('')}
             </div>
           </div>
-          <button id="cr-launch-btn" class="btn btn-primary" style="width:100%;" ${st.money < totalUpfront ? 'disabled' : ''} onclick="window.DevCorpUI.launchCreatorProject()">
-            ${t('crLaunchBtn')}
-          </button>
+
+          <div class="focus-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <b style="font-size:0.9rem;">${tw('focusTitle')}</b>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="window.DevCorpUI.applyIdealFocus()">${tw('focusOptBtn')}</button>
+            </div>
+            <p class="muted" style="font-size:0.78rem;">${td('SEGMENTS', creatorDraft.segment, 'name', creatorDraft.segment)}</p>
+            ${focusLabels.map(([k, lbl]) => `
+              <div class="focus-row">
+                <div class="focus-row-head"><span>${lbl}</span><b id="cr-focus-val-${k}">${df[k]}%</b></div>
+                <input type="range" id="cr-focus-rng-${k}" min="5" max="70" value="${df[k]}"
+                  oninput="window.DevCorpUI.setFocusSlider('${k}', Number(this.value))" />
+              </div>
+            `).join('')}
+          </div>
         </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="creator-grid">
+          <div class="device-preview-box">
+            <b style="font-size:1.05rem;">${pType.icon} ${creatorDraft.name}</b>
+            <div class="muted" style="font-size:0.8rem;">${td('PRODUCT_TYPES', pType.id, 'name', pType.name)} · ${tier.name} · ${td('SEGMENTS', creatorDraft.segment, 'name', creatorDraft.segment)}</div>
+            ${window.DevCorpDesigner && creatorDraft.design ? window.DevCorpDesigner.renderDualPreviewSvg(creatorDraft.design, 84, 126) : ''}
+            <div class="designer-score-pill">
+              <span>${tw('forecastLbl')}</span>
+              <b style="color:${designEval.percent >= 80 ? '#34d399' : '#fbbf24'};">${designEval.percent}% (${designEval.bonus >= 0 ? '+' : ''}${designEval.bonus})</b>
+            </div>
+            <p class="muted" style="font-size:0.76rem; text-align:center;">${tw('readyDesc')}</p>
+          </div>
+          <div>
+            <div class="form-group">
+              <label>${t('crPriceLabel')} <b id="cr-price-val" style="color:#34d399;">${fmtMoney(creatorDraft.retailPrice)}</b>
+                ${!pType.isSoftware ? `<span id="cr-margin-val">(${t('crMargin')} <b style="color:${profitPerUnit > 0 ? '#34d399' : '#f87171'};">${fmtMoney(profitPerUnit)}</b>)</span>` : ''}
+              </label>
+              <div class="slider-row">
+                <input type="range" min="${pType.isSoftware ? 1 : Math.max(15, Math.round(unitCost * 0.8))}" max="${Math.round(pType.maxPrice * tier.priceMult)}" value="${creatorDraft.retailPrice}"
+                  oninput="window.DevCorpUI.updateCreatorSlider('retailPrice', Number(this.value))" />
+              </div>
+            </div>
+            ${!pType.isSoftware ? `
+              <div class="form-group">
+                <label>${t('crBatchLabel')} <b id="cr-batch-val">${fmtNum(creatorDraft.batchSize)}</b>
+                  (${st.factoryLevel === 0 ? t('crContractorTag') : t('crFactoryTag')})
+                </label>
+                <div class="slider-row">
+                  <input type="range" min="500" max="50000" step="500" value="${creatorDraft.batchSize}"
+                    oninput="window.DevCorpUI.updateCreatorSlider('batchSize', Number(this.value))" />
+                </div>
+              </div>
+            ` : ''}
+            <div class="form-group">
+              <label>${t('crMktLabel')}</label>
+              <select class="select" onchange="window.DevCorpUI.setCreatorField('marketingId', this.value)">
+                ${DATA.MARKETING_CAMPAIGNS.map(m => `<option value="${m.id}" ${creatorDraft.marketingId === m.id ? 'selected' : ''}>${td('MARKETING_CAMPAIGNS', m.id, 'name', m.name)} (${fmtMoney(m.cost)}) — ${td('MARKETING_CAMPAIGNS', m.id, 'desc', m.desc)}</option>`).join('')}
+              </select>
+            </div>
+            <div id="cr-summary-box" style="width:100%; background:var(--bg-card); padding:12px; border-radius:10px; font-size:0.84rem; display:flex; flex-direction:column; gap:6px;">
+              ${!pType.isSoftware ? `<div>${t('crUnitCost')} <b>${fmtMoney(unitCost)}</b></div>` : `<div><b>${t('crDigitalType')}</b></div>`}
+              <div>${t('crMktCost')} <b>${fmtMoney(marketing.cost)}</b></div>
+              ${!pType.isSoftware ? `<div>${t('crBatchCost', { n: fmtNum(creatorDraft.batchSize) })} <b>${fmtMoney(prodUpfront)}</b></div>` : ''}
+              <div style="border-top:1px solid var(--border); padding-top:6px; font-size:0.95rem;">
+                ${t('crTotalCost')} <b style="color:${st.money >= totalUpfront ? '#34d399' : '#f87171'};">${fmtMoney(totalUpfront)}</b>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    openModal(`
+      <div class="modal-header">
+        <h2>${creatorDraft.isSequel ? t('crTitleSeq', { g: creatorDraft.generation }) : t('crTitleNew')}</h2>
+        <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
+      </div>
+      ${stepsNavHtml}
+      ${bodyHtml}
+      <div class="wizard-footer">
+        ${step > 1
+          ? `<button type="button" class="btn btn-secondary" onclick="window.DevCorpUI.setCreatorStep(${step - 1})">${tw('back')}</button>`
+          : `<span></span>`}
+        ${step < 4
+          ? `<button type="button" class="btn btn-primary" onclick="window.DevCorpUI.setCreatorStep(${step + 1})">${tw('next')}</button>`
+          : `<button id="cr-launch-btn" class="btn btn-success" ${st.money < totalUpfront ? 'disabled' : ''} onclick="window.DevCorpUI.launchCreatorProject()">${t('crLaunchBtn')}</button>`}
       </div>
     `, 'wide');
 
@@ -1040,10 +1257,46 @@ window.DevCorpUI = (function () {
       });
     }
 
-    if (window.DevCorpDesigner && creatorDraft.design) {
+    if (step === 2 && window.DevCorpDesigner && creatorDraft.design) {
       const studioEl = document.getElementById('cr-design-studio');
       window.DevCorpDesigner.mountStudio(studioEl, creatorDraft.design);
     }
+  }
+
+  function openActiveProjectModal() {
+    const st = window.DevCorpSim.getState();
+    const p = st?.activeProject;
+    if (!p) return;
+    const pType = DATA.PRODUCT_TYPES[p.typeId];
+    const ratio = p.progress / Math.max(1, p.targetWork);
+    const pct = Math.min(100, Math.round(ratio * 100));
+    const phLbl = ratio < 0.34 ? tw('ph1') : ratio < 0.75 ? tw('ph2') : tw('ph3');
+    const bugs = Math.max(0, p.bugs - p.bugsFixed);
+    const previewHtml = p.design && window.DevCorpDesigner
+      ? window.DevCorpDesigner.renderDualPreviewSvg(p.design, 64, 96)
+      : '';
+
+    openModal(`
+      <div class="modal-header">
+        <h2>${tw('projTitle')}</h2>
+        <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
+      </div>
+      <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:16px;">
+        ${previewHtml}
+        <div style="flex:1; min-width:180px;">
+          <div style="font-size:1.15rem; font-weight:800;">${pType.icon} ${p.name}</div>
+          <div class="muted" style="font-size:0.82rem; margin:3px 0 10px;">${td('SEGMENTS', p.segment, 'name', p.segment)} · ${tw('projStage')} <b style="color:#93c5fd;">${phLbl}</b> (${pct}%)</div>
+          <div class="progress-track" style="height:10px;"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>
+      </div>
+      <div class="subscore-grid">
+        <div class="subscore-item"><div class="subscore-head"><span>💻 ${t('hrCode')}</span><b>${Math.round(p.points.code)}</b></div></div>
+        <div class="subscore-item"><div class="subscore-head"><span>🎨 ${t('hrDesign')}</span><b>${Math.round(p.points.design)}</b></div></div>
+        <div class="subscore-item"><div class="subscore-head"><span>🔧 ${t('hrHw')}</span><b>${Math.round(p.points.hardware)}</b></div></div>
+        <div class="subscore-item"><div class="subscore-head"><span>${tw('projBugs')}</span><b style="color:${bugs > 4 ? '#f87171' : '#34d399'};">${bugs}</b></div></div>
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="window.DevCorpUI.closeModal()">OK</button>
+    `, 'narrow');
   }
 
   function openNewGameModal(canCancel = false) {
@@ -1468,19 +1721,42 @@ window.DevCorpUI = (function () {
   function openReleaseModal(product) {
     const pType = DATA.PRODUCT_TYPES[product.typeId];
     const scoreCls = product.score >= 7.5 ? 'score-high' : product.score >= 5.5 ? 'score-mid' : 'score-low';
+    const previewHtml = product.design && window.DevCorpDesigner
+      ? (window.DevCorpDesigner.renderDualPreviewSvg
+          ? window.DevCorpDesigner.renderDualPreviewSvg(product.design, 56, 84)
+          : window.DevCorpDesigner.renderThumbnailSvg(product.design, 58, 74))
+      : '';
+    const sub = product.subScores;
+    const subHtml = sub ? `
+      <div class="subscore-grid">
+        ${[
+          [tw('subDes'), sub.design, '#c084fc'],
+          [tw('subTech'), sub.tech, '#38bdf8'],
+          [tw('subVal'), sub.value, '#34d399'],
+          [tw('subInn'), sub.innovation, '#fbbf24']
+        ].map(([lbl, val, col]) => `
+          <div class="subscore-item">
+            <div class="subscore-head"><span>${lbl}</span><b style="color:${col};">${val}</b></div>
+            <div class="progress-track"><div class="progress-fill" style="width:${Math.round(val * 10)}%; background:${col};"></div></div>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
     openModal(`
       <div class="modal-header">
         <h2>${t('relTitle', { icon: pType.icon, name: product.name })}</h2>
         <button class="modal-close" onclick="window.DevCorpUI.closeModal()">✕</button>
       </div>
-      <div style="display:flex; align-items:center; gap:16px; margin-bottom:16px;">
-        ${product.design && window.DevCorpDesigner ? window.DevCorpDesigner.renderThumbnailSvg(product.design, 58, 74) : ''}
-        <div class="score-badge ${scoreCls}" style="font-size:2rem; padding:12px 20px;">${product.score} / 10</div>
-        <div>
+      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:14px;">
+        ${previewHtml}
+        <div class="score-badge ${scoreCls}" style="font-size:1.9rem; padding:10px 18px;">${product.score} / 10</div>
+        <div style="flex:1; min-width:150px;">
           <div style="font-weight:700; font-size:1.05rem;">${product.score >= 8 ? t('relHit') : product.score >= 6 ? t('relGood') : t('relWeak')}</div>
           <div class="muted">${t('relSub', { price: fmtMoney(product.retailPrice), seg: td('SEGMENTS', product.segment, 'name', product.segment) })}</div>
         </div>
       </div>
+      ${subHtml}
       <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;">
         ${product.reviews.map(r => `
           <div class="panel-card" style="padding:10px 12px;">
@@ -1584,6 +1860,7 @@ window.DevCorpUI = (function () {
     openModal,
     closeModal,
     openProductCreator,
+    openActiveProjectModal,
     openNewGameModal,
     openEmployeeModal,
     openQuickHireModal,
@@ -1638,9 +1915,59 @@ window.DevCorpUI = (function () {
       creatorDraft.segment = pt.segments[0];
       creatorDraft.name = `${st.company.name} ${td('SEGMENTS', pt.segments[0], 'name', pt.segments[0])} 1`;
       creatorDraft.retailPrice = pt.basePrice;
+      const ideal = (DATA.DEV_FOCUS_PRESETS && (DATA.DEV_FOCUS_PRESETS[pt.segments[0]] || DATA.DEV_FOCUS_PRESETS.default)) || { a: 25, b: 25, c: 25, d: 25 };
+      creatorDraft.devFocus = { ...ideal };
       if (window.DevCorpDesigner) {
         creatorDraft.design = window.DevCorpDesigner.createDefaultDesign(typeId, st.company.logo, creatorDraft.deviceColor, st.company.customLogoDataUrl);
       }
+      renderCreatorModal();
+    },
+    setCreatorStep(nextStep) {
+      if (!creatorDraft) return;
+      creatorDraft.step = Math.max(1, Math.min(4, Number(nextStep) || 1));
+      window.DevCorpAudio?.click();
+      renderCreatorModal();
+    },
+    setFocusSlider(changedKey, newVal) {
+      if (!creatorDraft || !creatorDraft.devFocus) return;
+      const df = creatorDraft.devFocus;
+      const keys = ['a', 'b', 'c', 'd'];
+      const others = keys.filter(k => k !== changedKey);
+      const v = Math.max(5, Math.min(70, Math.round(newVal)));
+      const rem = 100 - v;
+      const otherSum = others.reduce((acc, k) => acc + df[k], 0);
+      df[changedKey] = v;
+      if (otherSum <= 0) {
+        others.forEach((k, idx) => { df[k] = idx === 0 ? rem - 10 : 5; });
+      } else {
+        let acc = 0;
+        others.forEach((k, idx) => {
+          if (idx === others.length - 1) {
+            df[k] = Math.max(5, rem - acc);
+          } else {
+            const share = Math.max(5, Math.round((df[k] / otherSum) * rem));
+            df[k] = share;
+            acc += share;
+          }
+        });
+      }
+      const totalFix = df.a + df.b + df.c + df.d;
+      if (totalFix !== 100) {
+        const adjKey = others[0];
+        df[adjKey] = Math.max(5, df[adjKey] + (100 - totalFix));
+      }
+      keys.forEach(k => {
+        const valEl = document.getElementById(`cr-focus-val-${k}`);
+        const rngEl = document.getElementById(`cr-focus-rng-${k}`);
+        if (valEl) valEl.textContent = `${df[k]}%`;
+        if (rngEl && Number(rngEl.value) !== df[k]) rngEl.value = df[k];
+      });
+    },
+    applyIdealFocus() {
+      if (!creatorDraft) return;
+      const ideal = (DATA.DEV_FOCUS_PRESETS && (DATA.DEV_FOCUS_PRESETS[creatorDraft.segment] || DATA.DEV_FOCUS_PRESETS.default)) || { a: 25, b: 25, c: 25, d: 25 };
+      creatorDraft.devFocus = { ...ideal };
+      window.DevCorpAudio?.click();
       renderCreatorModal();
     },
     setCreatorTier(tierId) {
@@ -1708,10 +2035,11 @@ window.DevCorpUI = (function () {
     launchCreatorProject() {
       const designEval = (window.DevCorpDesigner && creatorDraft.design)
         ? window.DevCorpDesigner.evaluateDesign(creatorDraft.design)
-        : { bonus: 0 };
+        : { percent: 68, bonus: 0, notes: [] };
       const payload = {
         ...creatorDraft,
-        designBonus: designEval.bonus
+        designBonus: designEval.bonus,
+        designEval
       };
       const res = window.DevCorpSim.startProject(payload);
       if (res.ok) {

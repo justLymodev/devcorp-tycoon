@@ -15,8 +15,17 @@ window.DevCorpOffice = (function () {
   let cachedLogoSrc = null;
   let cachedLogoImg = null;
   let ecoMode = false;
+  let lowPerfMode = false;
   let animationsEnabled = true;
+  let dirtyFrame = true;
   let lastClickTime = 0;
+  const isTouchEnv = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  const staffById = new Map();
+  const drawListCache = [];
+  let cachedOwnedKey = '';
+  let cachedOwnedSet = new Set();
+  let cachedHintLang = '';
+  let cachedHintTxt = '';
 
   // Камера: зум и панорама
   let userZoom = 1.0;
@@ -49,6 +58,25 @@ window.DevCorpOffice = (function () {
     return Math.max(min, Math.min(max, v));
   }
 
+  function getOwnedSet(state) {
+    const items = state.officeItems || [];
+    const key = items.length ? items.join(',') : '';
+    if (key !== cachedOwnedKey) {
+      cachedOwnedKey = key;
+      cachedOwnedSet = new Set(items);
+    }
+    return cachedOwnedSet;
+  }
+
+  function syncStaffMap(state) {
+    staffById.clear();
+    const staff = state.staff || [];
+    for (let i = 0; i < staff.length; i++) {
+      staffById.set(staff[i].id, staff[i]);
+    }
+    return staffById;
+  }
+
   function isPortraitViewport() {
     if (!canvas || !canvas.parentElement) return false;
     const cw = canvas.parentElement.clientWidth;
@@ -57,6 +85,7 @@ window.DevCorpOffice = (function () {
   }
 
   function notifyZoom() {
+    dirtyFrame = true;
     if (onZoomChange) onZoomChange(userZoom);
   }
 
@@ -173,6 +202,7 @@ window.DevCorpOffice = (function () {
           if (st && canvas.parentElement) {
             clampPan(canvas.parentElement.clientWidth, canvas.parentElement.clientHeight, getLayout(st.officeLevel, isPortraitViewport()));
           }
+          dirtyFrame = true;
         }
       }
     });
@@ -289,6 +319,8 @@ window.DevCorpOffice = (function () {
     const pt = screenToWorld(clientX, clientY);
     const hitR = isTouch ? 36 : 26;
 
+    const prevEmp = hoveredEmpId;
+    const prevDesk = hoveredEmptyDesk;
     hoveredEmpId = null;
     hoveredEmptyDesk = -1;
 
@@ -298,6 +330,7 @@ window.DevCorpOffice = (function () {
       const dy = pt.y - (ag.y - 10);
       if (dx * dx + dy * dy < hitR * hitR) {
         hoveredEmpId = id;
+        if (hoveredEmpId !== prevEmp || hoveredEmptyDesk !== prevDesk) dirtyFrame = true;
         canvas.style.cursor = 'pointer';
         return;
       }
@@ -311,11 +344,13 @@ window.DevCorpOffice = (function () {
       if (occupied.has(d.index)) continue;
       if (pt.x >= d.x - padX && pt.x <= d.x + padX && pt.y >= d.y - padYTop && pt.y <= d.y + padYBot) {
         hoveredEmptyDesk = d.index;
+        if (hoveredEmpId !== prevEmp || hoveredEmptyDesk !== prevDesk) dirtyFrame = true;
         canvas.style.cursor = 'pointer';
         return;
       }
     }
 
+    if (hoveredEmpId !== prevEmp || hoveredEmptyDesk !== prevDesk) dirtyFrame = true;
     canvas.style.cursor = userZoom > 1.02 ? 'grab' : 'default';
   }
 
@@ -438,11 +473,12 @@ window.DevCorpOffice = (function () {
     if (!state || !canvas) return;
     const layout = getLayout(state.officeLevel, isPortraitViewport());
     syncAgents(state, layout);
+    syncStaffMap(state);
 
     const speedFactor = state.speed === 0 ? 0 : state.speed === 4 ? 2.2 : state.speed === 2 ? 1.5 : 1.0;
 
     for (const [id, ag] of agents.entries()) {
-      const emp = id === '__CEO__' ? null : state.staff.find(s => s.id === id);
+      const emp = id === '__CEO__' ? null : staffById.get(id);
       const deskIdx = emp ? emp.deskIndex : 0;
       const desk = id === '__CEO__'
         ? layout.ceoDesk
@@ -622,7 +658,7 @@ window.DevCorpOffice = (function () {
     const ownedKey = (state.officeItems || []).join(',');
     const occKey = state.staff.map(s => s.deskIndex).sort((a, b) => a - b).join(',');
     const langCode = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
-    const staticScale = ecoMode ? 1.5 : 2.5;
+    const staticScale = ecoMode ? 1.0 : (lowPerfMode ? 1.35 : 2.0);
     const key = `${staticScale}|${layout.portrait ? 'P' : 'L'}|${langCode}|${state.officeLevel}|${state.company.name}|${state.company.color}|${state.company.logo}|${!!state.company.customLogoDataUrl}|${ownedKey}|${occKey}|${hoveredEmptyDesk}`;
     if (staticCanvas && staticKey === key) return staticCanvas;
 
@@ -633,7 +669,7 @@ window.DevCorpOffice = (function () {
     s.setTransform(staticScale, 0, 0, staticScale, 0, 0);
     s.clearRect(0, 0, layout.W, layout.H);
     s.imageSmoothingEnabled = true;
-    s.imageSmoothingQuality = 'high';
+    s.imageSmoothingQuality = ecoMode || lowPerfMode ? 'low' : 'medium';
 
     // 1. Пол с чёткой architectural-сеткой
     s.fillStyle = layout.info.floorColor;
@@ -814,7 +850,7 @@ window.DevCorpOffice = (function () {
   }
 
   function drawDeskScreenFX(x, y, isCEO, brandColor, time) {
-    if (!ecoMode && animationsEnabled) {
+    if (!ecoMode && !lowPerfMode && animationsEnabled) {
       ctx.fillStyle = isCEO ? 'rgba(251, 191, 36, 0.14)' : 'rgba(56, 189, 248, 0.12)';
       ctx.beginPath();
       ctx.arc(x, y - 6, 26, 0, Math.PI * 2);
@@ -923,18 +959,24 @@ window.DevCorpOffice = (function () {
     const ch = parent.clientHeight;
     if (cw <= 0 || ch <= 0) return;
 
-    const dpr = ecoMode ? 1.25 : Math.min(window.devicePixelRatio || 1, 3);
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = ecoMode
+      ? 1.0
+      : lowPerfMode
+        ? Math.min(rawDpr, 1.35)
+        : (isTouchEnv ? Math.min(rawDpr, 1.75) : Math.min(rawDpr, 2.0));
     const targetW = Math.floor(cw * dpr);
     const targetH = Math.floor(ch * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
+      dirtyFrame = true;
     }
 
     ctx.save();
     ctx.scale(dpr, dpr);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = (ecoMode || lowPerfMode) ? 'low' : 'medium';
 
     // Архитектурный фон вокруг офиса без глухого чёрного пустого пространства
     ctx.fillStyle = '#0c1322';
@@ -958,11 +1000,11 @@ window.DevCorpOffice = (function () {
     const bgLayer = ensureStaticLayer(state, layout);
     ctx.drawImage(bgLayer, 0, 0, layout.W, layout.H);
 
-    const ownedItems = new Set(state.officeItems || []);
+    const ownedItems = getOwnedSet(state);
     const animTime = animationsEnabled ? timeSec : 0;
 
     // 2. Пар над кофемашиной
-    if (!ecoMode && animationsEnabled) {
+    if (!ecoMode && !lowPerfMode && animationsEnabled) {
       const cf = layout.coffeeSpot;
       for (let i = 0; i < 3; i++) {
         const phase = (timeSec * 0.9 + i * 0.33) % 1;
@@ -1093,50 +1135,63 @@ window.DevCorpOffice = (function () {
       if (d) drawDeskScreenFX(d.x, d.y, false, state.company.color, animTime);
     }
 
-    // 5. Персонажи
-    const drawList = [];
+    // 5. Персонажи (без лишних аллокаций на каждом кадре)
+    syncStaffMap(state);
+    drawListCache.length = 0;
     for (const [id, ag] of agents.entries()) {
       if (id === '__CEO__') {
-        drawList.push({
-          ag,
-          isCEO: true,
-          isHovered: false,
-          roleColor: '#f59e0b',
-          energy: 100,
-          info: {
+        if (!ag.renderInfo || ag.renderInfo.shirt !== state.company.color || ag.renderInfo.label !== state.company.ceo) {
+          ag.renderInfo = {
             skin: '#f5cba7',
             hair: '#1f2937',
             shirt: state.company.color,
             glasses: true,
             label: state.company.ceo
-          }
+          };
+        }
+        drawListCache.push({
+          ag,
+          isCEO: true,
+          isHovered: false,
+          roleColor: '#f59e0b',
+          energy: 100,
+          info: ag.renderInfo
         });
       } else {
-        const emp = state.staff.find(s => s.id === id);
+        const emp = staffById.get(id);
         if (emp) {
           const rObj = DATA.ROLES[emp.role];
-          drawList.push({
+          if (!ag.renderInfo || ag.renderInfo._rawName !== emp.name) {
+            const sp = emp.name.indexOf(' ');
+            ag.renderInfo = {
+              skin: emp.avatar.skin,
+              hair: emp.avatar.hair,
+              shirt: emp.avatar.shirt,
+              glasses: emp.avatar.glasses,
+              label: sp > 0 ? emp.name.slice(0, sp) : emp.name,
+              _rawName: emp.name
+            };
+          }
+          drawListCache.push({
             ag,
             isCEO: false,
             isHovered: hoveredEmpId === emp.id,
             roleColor: rObj ? rObj.color : '#3b82f6',
             energy: emp.energy,
-            info: {
-              ...emp.avatar,
-              label: emp.name.split(' ')[0]
-            }
+            info: ag.renderInfo
           });
         }
       }
     }
-    drawList.sort((a, b) => a.ag.y - b.ag.y);
+    drawListCache.sort((a, b) => a.ag.y - b.ag.y);
 
-    for (const item of drawList) {
+    for (let i = 0; i < drawListCache.length; i++) {
+      const item = drawListCache[i];
       drawCharacter(item.ag, item.info, item.isHovered, item.isCEO, item.roleColor, item.energy);
     }
 
     // 6. Голограмма проекта над столом CEO
-    if (!ecoMode && state.activeProject) {
+    if (!ecoMode && !lowPerfMode && state.activeProject) {
       const holoY = layout.ceoDesk.y - 28 + (animationsEnabled ? Math.sin(timeSec * 3) * 3 : 0);
       ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
       ctx.beginPath();
@@ -1148,7 +1203,7 @@ window.DevCorpOffice = (function () {
     }
 
     // 7. Декоративные частицы + салют конфетти + всплывающий текст
-    if (!ecoMode && animationsEnabled) {
+    if (!ecoMode && !lowPerfMode && animationsEnabled) {
       ctx.fillStyle = 'rgba(96, 165, 250, 0.18)';
       for (const m of ambientMotes) {
         const mx = (m.x + timeSec * m.sp) % layout.W;
@@ -1184,18 +1239,23 @@ window.DevCorpOffice = (function () {
       ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
       ctx.font = '600 11px Inter, system-ui, sans-serif';
       ctx.textAlign = 'left';
-      const hintTxt = window.DevCorpI18n
-        ? window.DevCorpI18n.t('canvasHint')
-        : 'Кликните по сотруднику для управления или по пустому столу для найма';
-      ctx.fillText(hintTxt, 18, layout.H - 12);
+      const curLang = window.DevCorpI18n ? window.DevCorpI18n.getLang() : 'ru';
+      if (cachedHintLang !== curLang) {
+        cachedHintLang = curLang;
+        cachedHintTxt = window.DevCorpI18n
+          ? window.DevCorpI18n.t('canvasHint')
+          : 'Кликните по сотруднику для управления или по пустому столу для найма';
+      }
+      ctx.fillText(cachedHintTxt, 18, layout.H - 12);
     }
 
     ctx.restore();
+    dirtyFrame = false;
   }
 
   function hasDynamicMotion(state) {
     if (!state) return false;
-    if (activePointers.size > 0) return true;
+    if (dirtyFrame || activePointers.size > 0) return true;
     if (particles.length > 0 || confetti.length > 0) return true;
     for (const ag of agents.values()) {
       if (Math.abs(ag.targetX - ag.x) > 2 || Math.abs(ag.targetY - ag.y) > 2) return true;
@@ -1213,17 +1273,27 @@ window.DevCorpOffice = (function () {
     getZoom() { return userZoom; },
     triggerCelebration,
     hasDynamicMotion,
+    requestFrame() { dirtyFrame = true; },
+    consumeDirty() { const d = dirtyFrame; dirtyFrame = false; return d; },
     setEcoMode(val) {
       ecoMode = !!val;
       staticKey = '';
+      dirtyFrame = true;
     },
     isEcoMode() { return ecoMode; },
+    setLowPerf(val) {
+      lowPerfMode = !!val;
+      staticKey = '';
+      dirtyFrame = true;
+    },
+    isLowPerf() { return lowPerfMode; },
     setAnimations(val) {
       animationsEnabled = !!val;
       if (!animationsEnabled) {
         particles.length = 0;
         confetti.length = 0;
       }
+      dirtyFrame = true;
     },
     areAnimationsEnabled() { return animationsEnabled; }
   };

@@ -698,42 +698,105 @@ window.DEVCORP_DATA = {
       { id: 'sw_basic', name: 'Простая прошивка', cost: 0, power: 26, reqTech: null, minYear: 2014 },
       { id: 'sw_os', name: 'Фирменная ОС + Экосистема', cost: 0, power: 70, reqTech: 'mobile_os', minYear: 2014, isOwnOS: true },
       { id: 'sw_ai', name: 'Нейро-ОС с ИИ-ядром', cost: 0, power: 98, reqTech: 'future_design_2020', minYear: 2020, isOwnOS: true }
+    ],
+    camera_optics: [
+      { id: 'cam_basic', name: 'Базовый сенсор 8 МП', cost: 8, power: 25, reqTech: null, minYear: 2014 },
+      { id: 'cam_dual_ois', name: '16 МП + OIS Стабилизация', cost: 24, power: 58, reqTech: 'industrial_design_1', minYear: 2015 },
+      { id: 'cam_pro_tele', name: '50 МП Перископ Telephoto', cost: 52, power: 84, reqTech: 'oled_5g', minYear: 2017 },
+      { id: 'cam_ultra_1inch', name: '200 МП 1" Дюйм + LiDAR', cost: 86, power: 99, reqTech: 'future_design_2020', minYear: 2020 }
+    ],
+    app_features: [
+      { id: 'feat_offline', name: 'Локальное ядро и кэш', cost: 0, power: 34, reqTech: null, minYear: 2014 },
+      { id: 'feat_cloud', name: 'Облачная синхронизация', cost: 0, power: 68, reqTech: 'mobile_os', minYear: 2014 },
+      { id: 'feat_realtime', name: 'Реалтайм-движок + 3D', cost: 0, power: 86, reqTech: 'pro_apps', minYear: 2015 },
+      { id: 'feat_ai_copilot', name: 'Встроенный ИИ-модуль', cost: 0, power: 99, reqTech: 'future_design_2020', minYear: 2020 }
     ]
   },
 
   // Стили дизайна, привязанные к исследованиям и годам!
   DESIGN_STYLES: {
     shapes: [
-      { id: 'sharp', name: 'Строгий (2014)', reqTech: null, minYear: 2014 },
+      { id: 'sharp', name: 'Плоские грани', reqTech: null, minYear: 2014 },
       { id: 'rounded', name: 'Плавный', reqTech: 'smartphone_v1', minYear: 2014 },
-      { id: 'pill', name: 'Обтекаемый 2017+', reqTech: 'bezelless_era', minYear: 2017 }
+      { id: 'pill', name: 'Обтекаемый', reqTech: 'bezelless_era', minYear: 2017 },
+      { id: 'edge3d', name: '3D-скругление', reqTech: 'bezelless_era', minYear: 2017 }
     ],
     finishes: [
-      { id: 'matte', name: 'Матовый (2014)', reqTech: null, minYear: 2014 },
+      { id: 'matte', name: 'Матовый', reqTech: null, minYear: 2014 },
+      { id: 'metal', name: 'Шлиф. металл', reqTech: 'smartphone_v1', minYear: 2014 },
       { id: 'glossy', name: 'Глянец / Стекло', reqTech: 'industrial_design_1', minYear: 2015 },
-      { id: 'gradient', name: 'Градиент Хамелеон', reqTech: 'bezelless_era', minYear: 2017 }
+      { id: 'carbon', name: 'Карбон', reqTech: 'industrial_design_1', minYear: 2015 },
+      { id: 'gradient', name: 'Градиент Хамелеон', reqTech: 'bezelless_era', minYear: 2017 },
+      { id: 'ceramic', name: 'Керамика', reqTech: 'oled_5g', minYear: 2017 },
+      { id: 'transparent', name: 'Прозрачный корпус', reqTech: 'future_design_2020', minYear: 2020 }
     ],
     themes: [
       { id: 'light', name: 'Светлая классика', reqTech: null, minYear: 2014 },
       { id: 'dark', name: 'Тёмная тема', reqTech: 'mobile_os', minYear: 2014 },
-      { id: 'neon', name: 'Неон / Кибер', reqTech: 'pro_apps', minYear: 2015 }
+      { id: 'amoled', name: 'AMOLED Чёрная', reqTech: 'mobile_os', minYear: 2014 },
+      { id: 'pastel', name: 'Пастель', reqTech: null, minYear: 2014 },
+      { id: 'neon', name: 'Неон / Кибер', reqTech: 'pro_apps', minYear: 2015 },
+      { id: 'glass', name: 'Стекло UI', reqTech: 'bezelless_era', minYear: 2017 }
     ],
     camera: [
-      { id: 'single', label: '1 камера (2014)', reqTech: null, minYear: 2014 },
+      { id: 'single', label: '1 камера', reqTech: null, minYear: 2014 },
       { id: 'dual', label: '2 вертикально', reqTech: 'industrial_design_1', minYear: 2015 },
-      { id: 'triple', label: '3 Pro-блок', reqTech: 'oled_5g', minYear: 2017 },
-      { id: 'visor', label: 'Полоса 2020+', reqTech: 'future_design_2020', minYear: 2020 }
+      { id: 'dual_diag', label: '2 по диагонали', reqTech: 'industrial_design_1', minYear: 2015 },
+      { id: 'triple', label: '3 Pro-квадрат', reqTech: 'oled_5g', minYear: 2017 },
+      { id: 'visor', label: 'Полоса-визор', reqTech: 'future_design_2020', minYear: 2020 },
+      { id: 'circle', label: 'Шайба Ultra', reqTech: 'oled_5g', minYear: 2017 },
+      { id: 'quad', label: '4 Quad-матрица', reqTech: 'future_design_2020', minYear: 2020 }
     ],
     speaker: [
       { id: 'dot', label: 'Динамик (2014)', reqTech: null, minYear: 2014 },
-      { id: 'notch', label: 'Вырез-чёлка (2017+)', reqTech: 'bezelless_era', minYear: 2017 },
+      { id: 'notch', label: 'Вырез-чёлка', reqTech: 'bezelless_era', minYear: 2017 },
       { id: 'island', label: 'Динамический остров', reqTech: 'future_design_2020', minYear: 2020 }
     ],
     logo: [
       { id: 'minimal', label: 'Штамп', reqTech: null, minYear: 2014 },
       { id: 'badge', label: 'Шильдик', reqTech: 'industrial_design_1', minYear: 2015 },
-      { id: 'glow', label: 'LED-подсветка', reqTech: 'future_design_2020', minYear: 2020 }
+      { id: 'glow', label: 'LED-подсветка', reqTech: 'future_design_2020', minYear: 2020 },
+      { id: 'engrave', label: 'Гравировка', reqTech: null, minYear: 2014 }
+    ],
+    frontCutout: [
+      { id: 'bezel', name: 'Классик рамка', reqTech: null, minYear: 2014 },
+      { id: 'drop', name: 'Капля', reqTech: 'industrial_design_1', minYear: 2015 },
+      { id: 'notch', name: 'Чёлка', reqTech: 'bezelless_era', minYear: 2017 },
+      { id: 'punch', name: 'Точка в экране', reqTech: 'oled_5g', minYear: 2017 },
+      { id: 'island', name: 'Динамик-остров', reqTech: 'future_design_2020', minYear: 2020 },
+      { id: 'under_display', name: 'Подэкранная камера', reqTech: 'future_design_2020', minYear: 2020 }
+    ],
+    wallpapers: [
+      { id: 'aurora', name: 'Аврора', reqTech: null, minYear: 2014 },
+      { id: 'minimal', name: 'Минимал', reqTech: null, minYear: 2014 },
+      { id: 'geo', name: 'Геометрия', reqTech: null, minYear: 2014 },
+      { id: 'space', name: 'Космос', reqTech: null, minYear: 2014 },
+      { id: 'neon_grid', name: 'Неон-сетка', reqTech: null, minYear: 2014 }
+    ],
+    frameMaterial: [
+      { id: 'match', name: 'В цвет', reqTech: null, minYear: 2014 },
+      { id: 'chrome', name: 'Хром', reqTech: null, minYear: 2014 },
+      { id: 'dark', name: 'Графит', reqTech: null, minYear: 2014 },
+      { id: 'titanium', name: 'Титан', reqTech: 'oled_5g', minYear: 2017 },
+      { id: 'gold', name: 'Золото', reqTech: 'industrial_design_1', minYear: 2015 }
     ]
+  },
+
+  // Рекомендуемые приоритеты (фокус команды, сумма = 100%) по сегментам в стиле Smartphone Tycoon
+  DEV_FOCUS_PRESETS: {
+    'Камерофон': { a: 20, b: 30, c: 25, d: 25 },
+    'Игровой': { a: 40, b: 25, c: 20, d: 15 },
+    'Игровой монстр': { a: 40, b: 25, c: 20, d: 15 },
+    'Флагман': { a: 25, b: 25, c: 25, d: 25 },
+    'Ultra': { a: 25, b: 25, c: 25, d: 25 },
+    'Pro Max': { a: 30, b: 25, c: 25, d: 20 },
+    'Народный': { a: 25, b: 20, c: 35, d: 20 },
+    'Бюджетник': { a: 20, b: 15, c: 45, d: 20 },
+    'Долгожитель': { a: 15, b: 20, c: 50, d: 15 },
+    'Для художников Pro': { a: 25, b: 35, c: 15, d: 25 },
+    'Мобильная игра': { a: 35, b: 25, c: 20, d: 20 },
+    'ИИ-ассистент': { a: 40, b: 20, c: 25, d: 15 },
+    default: { a: 25, b: 25, c: 25, d: 25 }
   },
 
   MARKETING_CAMPAIGNS: [
