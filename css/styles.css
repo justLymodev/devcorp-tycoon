@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #0b1120;
   --bg-elevated: #11192c;
   --bg-card: #162038;
@@ -338,6 +339,8 @@ input, select, textarea {
   height: 100%;
   padding: 18px 22px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .tab-view.active { display: flex; flex-direction: column; }
 
@@ -733,6 +736,9 @@ input, select, textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 230px;
 }
 
 .product-card-head {
@@ -1116,6 +1122,16 @@ input, select, textarea {
   pointer-events: none;
   z-index: 2;
 }
+.designer-guide-h {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(56, 189, 248, 0.75);
+  pointer-events: none;
+  z-index: 2;
+}
 .designer-el {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -1199,6 +1215,164 @@ input, select, textarea {
 .designer-selected-box {
   border-top: 1px solid var(--border);
   padding-top: 8px;
+}
+
+/* Пошаговый мастер (Smartphone Tycoon стиль) и расширенная студия */
+.wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.wizard-step {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.wizard-step.active {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(139, 92, 246, 0.2));
+  border-color: var(--primary);
+  color: #fff;
+}
+.wizard-step.done {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+.wizard-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.studio-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.05fr) minmax(240px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.studio-subtabs, .studio-seg-group {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.studio-color-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+}
+.studio-mini-range {
+  width: 130px;
+  accent-color: var(--primary);
+}
+.studio-prop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.studio-prop-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.studio-prop-grid b { color: var(--text); margin-left: 4px; }
+.studio-prop-grid input[type="range"] { width: 100%; accent-color: var(--primary); }
+.designer-stage-wrap {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.designer-front-wrap, .dual-preview-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spec-bars-box, .focus-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.spec-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+}
+.spec-bar-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+}
+.spec-bar-head b { color: var(--text); }
+.spec-bar-track {
+  height: 7px;
+  border-radius: 99px;
+  background: #0f172a;
+  overflow: hidden;
+}
+.spec-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--primary), var(--cyan));
+}
+.focus-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+.focus-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.focus-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.subscore-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.subscore-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+.subscore-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+@media (max-width: 768px) {
+  .studio-split { grid-template-columns: 1fr; }
+  .wizard-steps { gap: 4px; }
+  .wizard-step { font-size: 0.68rem; padding: 6px 4px; }
+  .subscore-grid { grid-template-columns: 1fr 1fr; }
 }
 
 /* Отдельное окошко выбора цвета */
@@ -1646,9 +1820,14 @@ input, select, textarea {
   border-top: 1px solid var(--border);
 }
 .menu-mini-lymo {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  display: block;
+}
+.splash-lymo-img, .menu-mini-lymo, .about-lymo-logo, .menu-app-icon, .splash-game-icon {
+  color-scheme: only dark;
+  forced-color-adjust: none;
 }
 
 /* Окно Об игре (Lymo) */
@@ -1705,6 +1884,47 @@ body.eco-mode *::after {
 }
 body.eco-mode .menu-bg-orb {
   display: none !important;
+}
+
+/* Автоматическая оптимизация на слабых устройствах */
+body.low-perf .modal-backdrop,
+body.low-perf .menu-card,
+body.low-perf .cp-overlay {
+  backdrop-filter: none !important;
+}
+body.low-perf .cta-create-btn::after {
+  display: none !important;
+  animation: none !important;
+}
+body.low-perf .menu-bg-orb,
+body.low-perf .menu-app-icon,
+body.low-perf .splash-lymo-img {
+  animation: none !important;
+}
+body.low-perf .menu-bg-orb {
+  display: none !important;
+}
+body.low-perf .menu-card,
+body.low-perf .modal-box,
+body.low-perf .cta-create-btn {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4) !important;
+}
+body.low-perf .btn,
+body.low-perf .nav-btn,
+body.low-perf .hud-progress-pill {
+  transition: none !important;
+}
+.emp-card, .shop-card, .factory-tier-card {
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+.feed-item, .tech-node, .panel-card {
+  contain: layout style;
+}
+.feed-list, .tech-tree-scroll, .modal-box {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 /* Адаптив под планшеты и Android-смартфоны (без тяжёлого backdrop-filter!) */
